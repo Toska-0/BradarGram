@@ -1,46 +1,93 @@
-## Telegram messenger for Android
+# BradarGram
 
-[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+Модифицированный клиент **Telegram для Android** (на базе официального Telegram `13.4.6`) с отдельным разделом **«Настройки мода»**, где собраны тонкая настройка интерфейса, приватность, режим призрака и встроенное автообновление.
 
-## Creating your Telegram Application
+> **Текущая версия:** `0.1.0 beta build`  
+> **Пакет приложения:** `com.bradargram.messenger` (можно установить параллельно с обычным Telegram)
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+[Скачать APK (Releases)](https://github.com/Toska-0/BradarGram/releases)
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+---
 
-### API, Protocol documentation
+## Что умеет BradarGram
 
-Telegram API manuals: https://core.telegram.org/api
+Откройте **Настройки → Настройки мода** — все опции разделены на понятные категории:
 
-MTproto protocol manuals: https://core.telegram.org/mtproto
+### Оформление
+- Скрытие историй в списке чатов и рекламных сообщений в каналах
+- Скрытие плавающей кнопки создания нового чата
+- Компактный режим списка чатов и отключение размытия (Blur)
+- Настройка скругления пузырей сообщений (от стандартных до почти квадратных)
+- Точные числа счётчиков вместо `1K / 1M` и отображение секунд во времени
 
-### Compilation Guide
+### Аватарки
+- Настройка формы и скругления аватарок (круг, мягкий квадрат, квадрат)
+- Скрытие аватарок в списке чатов, группах и в шапке настроек
+- Скрытие цветных колец историй вокруг аватарок
 
-**Note**: In order to support [reproducible builds](https://core.telegram.org/reproducible-builds), this repo contains dummy release.keystore,  google-services.json and filled variables inside BuildVars.java. Before publishing your own APKs please make sure to replace all these files with your own.
+### Типографика
+- Выбор шрифта: стандартный Telegram, системный Sans, Serif или Monospace
+- Настройка размера шрифта в чатах и жирные заголовки чатов
+- Моноширинное время сообщений и компактный значок `✎` вместо слова «изменено»
+- Возможность скрыть эмодзи-статусы в списке чатов
 
-You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
+### Чаты
+- Действие по двойному нажатию на сообщение: быстрая реакция, ответ, пересылка, копирование текста или отключение
+- Пересылка сообщений без указания автора
+- Подтверждения перед отправкой стикеров, голосовых сообщений и перед звонком
+- Показ ID сообщения рядом со временем
+- Скрытие клавиатуры при прокрутке и отключение автоперехода на следующий канал
+- Отключение автовоспроизведения GIF/видео и датчика приближения
 
-1. Clone the Telegram source code with its submodules:
-   ```bash
-   git clone --recursive --shallow-submodules https://github.com/DrKLO/Telegram.git Telegram
-   ```
-   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
-   ```bash
-   git submodule init && git submodule update --init --recursive --depth=1
-   ```
-2. Copy your release.keystore into TMessagesProj/config
-3. Fill out RELEASE_KEY_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_STORE_PASSWORD in gradle.properties to access your  release.keystore
-4.  Go to https://console.firebase.google.com/, create two android apps with application IDs org.telegram.messenger and org.telegram.messenger.beta, turn on firebase messaging and download google-services.json, which should be copied to the same folder as TMessagesProj.
-5. Open the project in the Studio (note that it should be opened, NOT imported).
-6. Fill out values in TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java – there’s a link for each of the variables showing where and which data to obtain.
-7. You are ready to compile Telegram.
+### Навигация
+- Скрытие вкладки **«Все чаты»**, если у вас настроены папки
+- Скрытие строки **«Архив»** из верхней части списка чатов и счётчиков на вкладках папок
+- Подтверждение выхода из приложения по кнопке «Назад»
 
-### Localization
+### Приватность и защита
+- **Режим призрака** (одной кнопкой или по отдельности):
+  - не отмечать сообщения прочитанными;
+  - не отмечать голосовые прослушанными и истории просмотренными;
+  - скрывать статус «печатает»;
+  - всегда оставаться оффлайн.
+- **Анти-удаление сообщений** — удалённые сообщения остаются у вас с пометкой «удалено»
+- **История правок** — сохранение старых версий отредактированных сообщений (доступны в меню сообщения)
+- Запрет скриншотов и скрытие превью экрана в списке недавних приложений
 
-We moved all translations to https://translations.telegram.org/en/android/. Please use it.
+### Профиль и данные настроек
+- Скрытие номера телефона в настройках
+- Отображение ID пользователя, дата-центра (DC) и примерной даты регистрации в профиле
+- Быстрый **экспорт / импорт настроек** и сброс к стандартным параметрам
+
+---
+
+## Как установить
+
+1. Перейдите в раздел **[Releases](https://github.com/Toska-0/BradarGram/releases)** и скачайте файл `BradarGram.apk` из последнего релиза.
+2. Откройте скачанный `.apk` файл на телефоне.
+3. Если Android попросит разрешение на установку из этого источника — разрешите в появившемся окне.
+4. Завершите установку и войдите в свой аккаунт Telegram как обычно.
+
+> Так как у BradarGram свой идентификатор пакета (`com.bradargram.messenger`), приложение не заменяет оригинальный Telegram и может работать вместе с ним.
+
+---
+
+## Автоматическое обновление в приложении
+
+Искать новые версии вручную не обязательно:
+
+1. Откройте **Настройки → Настройки мода → Проверить обновления**.
+2. Приложение само проверит свежий релиз в этом репозитории GitHub.
+3. Если вышла новая версия, скачивание `APK` начнётся прямо внутри приложения с прогресс-баром и процентами, а после загрузки сразу откроется стандартное окно установки Android.
+
+---
+
+## Важно знать
+
+- BradarGram работает напрямую с серверами Telegram.
+- Все настройки мода, анти-удаление и история правок хранятся **только локально на вашем устройстве** и никуда не отправляются.
+- Это бета-версия (`0.1.0 beta build`), поэтому при обнаружении ошибок можно написать в раздел **[Issues](https://github.com/Toska-0/BradarGram/issues)**.
+
+---
+
+*Основано на открытом исходном коде Telegram for Android.*
