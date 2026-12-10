@@ -1273,6 +1273,49 @@ public class MediaDataController extends BaseController {
         return item;
     }
 
+    public void setPlaceholderImageByIndex(BackupImageView imageView, String setName, int index, String filter) {
+        setPlaceholderImageByIndex(imageView, setName, index, filter, null);
+    }
+
+    public void setPlaceholderImageByIndex(BackupImageView imageView, String setName, int index, String filter, Theme.ResourcesProvider resourcesProvider) {
+        TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+        inputStickerSet.short_name = setName;
+        String tag = "sticker_" + setName + "_" + index;
+        imageView.setTag(tag);
+        imageView.setImageDrawable(null);
+        imageView.setColorFilter(null);
+        MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSet, 0, false, set -> {
+            if (!tag.equals(imageView.getTag())) {
+                return;
+            }
+            if (set == null || set.documents == null || set.documents.isEmpty()) {
+                imageView.setImageDrawable(null);
+                return;
+            }
+            TLRPC.Document document;
+            if (index >= 0 && index < set.documents.size()) {
+                document = set.documents.get(index);
+            } else {
+                imageView.setImageDrawable(null);
+                return;
+            }
+            if (document != null) {
+                Drawable thumbDrawable = DocumentObject.getSvgThumb(document, Theme.key_windowBackgroundWhiteGrayIcon, 0.2f, 1f, null);
+                imageView.setColorFilter(MessageObject.isTextColorEmoji(document) ? Theme.getAnimatedEmojiColorFilter(resourcesProvider) : null);
+                imageView.setImage(
+                        ImageLocation.getForDocument(document),
+                        filter,
+                        thumbDrawable,
+                        0,
+                        document
+                );
+                imageView.invalidate();
+            } else {
+                imageView.setImageDrawable(null);
+            }
+        });
+    }
+
     public void setPlaceholderImage(BackupImageView imageView, String setName, String emoji, String filter) {
         final TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
         inputStickerSet.short_name = setName;
@@ -5033,6 +5076,9 @@ public class MediaDataController extends BaseController {
                     List<ShortcutInfoCompat> currentShortcuts = ShortcutManagerCompat.getDynamicShortcuts(ApplicationLoader.applicationContext);
                     if (currentShortcuts != null && !currentShortcuts.isEmpty()) {
                         newShortcutsIds.add("compose");
+                        if (com.exteragram.messenger.plugins.PluginsController.isPluginEngineSupported()) {
+                            newShortcutsIds.add("plugins_safemode");
+                        }
                         for (int a = 0; a < hintsFinal.size(); a++) {
                             TLRPC.TL_topPeer hint = hintsFinal.get(a);
                             newShortcutsIds.add("did3_" + MessageObject.getPeerId(hint.peer));

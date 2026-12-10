@@ -78,6 +78,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import com.exteragram.messenger.ExteraFileHandler;
 import org.telegram.messenger.AnimationNotificationsLocker;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatObject;
@@ -7772,7 +7773,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                             }
                             return;
                         }
-                        AndroidUtilities.openDocument(message, profileActivity.getParentActivity(), profileActivity);
+                        if (!ExteraFileHandler.open(profileActivity, message)) {
+                            AndroidUtilities.openDocument(message, profileActivity.getParentActivity(), profileActivity);
+                        }
                     } else if (!cell.isLoading()) {
                         MessageObject messageObject = cell.getMessage();
                         messageObject.putInDownloadsStore = true;

@@ -271,6 +271,22 @@ public class AndroidUtilities {
         return mediumTypeface;
     }
 
+    public static final String TYPEFACE_ROBOTO_REGULAR = "fonts/rregular.ttf";
+
+    public static Typeface regular() {
+        int fontStyle = org.telegram.messenger.bradargram.BradarConfig.fontStyle;
+        if (fontStyle == org.telegram.messenger.bradargram.BradarConfig.FONT_STYLE_SERIF) {
+            return Typeface.SERIF;
+        } else if (fontStyle == org.telegram.messenger.bradargram.BradarConfig.FONT_STYLE_MONO) {
+            return Typeface.MONOSPACE;
+        }
+        return Typeface.DEFAULT;
+    }
+
+    public static String defaultUrlScheme(CharSequence url) {
+        return url != null && url.toString().matches("^\\d{1,3}(?:\\.\\d{1,3}){3}(?:[:/?#].*)?$") ? "http://" : "https://";
+    }
+
     private static final Hashtable<String, Typeface> typefaceCache = new Hashtable<>();
     public static float touchSlop;
     private static int prevOrientation = -10;
@@ -2525,6 +2541,9 @@ public class AndroidUtilities {
     }
 
     public static Typeface getTypeface(String assetPath) {
+        if (TYPEFACE_ROBOTO_REGULAR.equals(assetPath)) {
+            return regular();
+        }
         int fontStyle = org.telegram.messenger.bradargram.BradarConfig.fontStyle;
         if (fontStyle != org.telegram.messenger.bradargram.BradarConfig.FONT_STYLE_DEFAULT && assetPath != null && (assetPath.contains("rmedium") || assetPath.contains("rbold") || assetPath.contains("ritalic") || assetPath.contains("rextrabold"))) {
             int style = Typeface.NORMAL;

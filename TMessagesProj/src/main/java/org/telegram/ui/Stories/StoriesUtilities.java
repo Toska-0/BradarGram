@@ -224,6 +224,15 @@ public class StoriesUtilities {
             rectTmp.inset(insetTo, insetTo);
             avatarImage.setImageCoords(rectTmp);
         }
+        float customCorner = -1f;
+        if (!isForum && !params.isDialogStoriesCell && avatarImage != null && avatarImage.getRoundRadius() != null && avatarImage.getRoundRadius().length > 0) {
+            int rr = avatarImage.getRoundRadius()[0];
+            float origW = params.originalAvatarRect.width();
+            if (rr > 0 && origW > 0 && rr < origW / 2f - dp(2)) {
+                customCorner = rr + Math.max(dp(2f), insetTo);
+            }
+        }
+        params.customRoundRadius = customCorner;
         if (drawLive > 0) {
             canvas.saveLayerAlpha(
                 rectTmp.left - dp(15),
@@ -664,10 +673,11 @@ public class StoriesUtilities {
     private static final RectF forumRect = new RectF();
 
     private static void drawCircleInternal(Canvas canvas, View view, AvatarStoryParams params, Paint paint, boolean isForum) {
-        if (isForum) {
+        if (isForum || params.customRoundRadius >= 0) {
             forumRect.set(rectTmp);
             forumRect.inset(dp(0.5f), dp(0.5f));
-            canvas.drawRoundRect(forumRect, dp(18), dp(18), paint);
+            float r = isForum ? dp(18) : Math.min(forumRect.width() / 2f, params.customRoundRadius);
+            canvas.drawRoundRect(forumRect, r, r, paint);
             return;
         }
         if (params.progressToArc == 0) {
@@ -683,8 +693,8 @@ public class StoriesUtilities {
     private static final Path forumSegmentPath = new Path();
 
     private static void drawSegment(Canvas canvas, RectF rectTmp, Paint paint, float startAngle, float endAngle, AvatarStoryParams params, boolean isForum) {
-        if (isForum) {
-            float r = rectTmp.height() * 0.32f;
+        if (isForum || params.customRoundRadius >= 0) {
+            float r = isForum ? rectTmp.height() * 0.32f : Math.min(rectTmp.height() / 2f, params.customRoundRadius);
             float rotateAngle = (((int)(startAngle)) / 90) * 90 + 90;
             float pathAngleStart = -199 + rotateAngle;
             float percentFrom = (startAngle - pathAngleStart) / 360;
@@ -1241,6 +1251,7 @@ public class StoriesUtilities {
         public final boolean isStoryCell;
         public RectF originalAvatarRect = new RectF();
         public float additionalInset;
+        public float customRoundRadius = -1f;
 
         ButtonBounce buttonBounce;
         public boolean allowLongress = false;

@@ -1192,6 +1192,13 @@ public class ActionBarPopupWindow extends PopupWindow {
             setBackgroundColor(color);
         }
 
+        public void setDividerVisible(boolean visible) {
+            if (!visible) {
+                shadowDrawable = null;
+            }
+            invalidate();
+        }
+
         @Override
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);

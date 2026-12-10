@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
+set(EXTERA_HOOK_EMBEDDED OFF CACHE BOOL "Embed exteraHook sources into tmessages")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -193,6 +195,26 @@ set_property(TARGET sqlite PROPERTY INTERFACE_COMPILE_DEFINITIONS
 #voip
 include(${CMAKE_HOME_DIRECTORY}/voip/CMakeLists.txt)
 
+if (EXTERA_HOOK_EMBEDDED AND (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a"))
+    set(EXTERA_HOOK_MODULES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/generated/extera_hook_native/prefab/modules")
+
+    add_library(exterahook STATIC IMPORTED)
+    set_target_properties(exterahook PROPERTIES IMPORTED_LOCATION "${EXTERA_HOOK_MODULES_DIR}/exterahook/libs/android.${ANDROID_ABI}/libexterahook.a")
+
+    add_library(lsplant STATIC IMPORTED)
+    set_target_properties(lsplant PROPERTIES IMPORTED_LOCATION "${EXTERA_HOOK_MODULES_DIR}/lsplant/libs/android.${ANDROID_ABI}/liblsplant.a")
+
+    add_library(dex_builder_static STATIC IMPORTED)
+    set_target_properties(dex_builder_static PROPERTIES IMPORTED_LOCATION "${EXTERA_HOOK_MODULES_DIR}/dex_builder_static/libs/android.${ANDROID_ABI}/libdex_builder_static.a")
+
+    add_library(shadowhook SHARED IMPORTED)
+    set_target_properties(shadowhook PROPERTIES IMPORTED_LOCATION "${EXTERA_HOOK_MODULES_DIR}/shadowhook/libs/android.${ANDROID_ABI}/libshadowhook.so")
+
+    add_library(extera_analyzer_loader SHARED extera/AnalyzerLoader.c)
+    target_link_options(extera_analyzer_loader PRIVATE "-Wl,-z,max-page-size=16384")
+    target_link_libraries(extera_analyzer_loader dl)
+endif()
+
 set(NATIVE_LIB "tmessages.49")
 
 #tmessages
@@ -214,6 +236,11 @@ add_library(${NATIVE_LIB} SHARED
         tde2e/bridge.cpp
         tests.cpp
 )
+
+if (EXTERA_HOOK_EMBEDDED AND (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a"))
+    target_compile_definitions(${NATIVE_LIB} PRIVATE EXTERA_HOOK_EMBEDDED=1)
+    target_include_directories(${NATIVE_LIB} PRIVATE "${EXTERA_HOOK_MODULES_DIR}/exterahook/include")
+endif()
 
 # HTML widgets are libtwidget.so, apart from the client library: the isolated engine process loads only it
 # (WidgetEngineService), the client never does. What the client needs of the same code (the gesture policy, the CPU
@@ -321,6 +348,14 @@ target_link_libraries(${NATIVE_LIB}
         android
         OpenSLES
         cpufeatures)
+
+if (EXTERA_HOOK_EMBEDDED AND (${ANDROID_ABI} STREQUAL "armeabi-v7a" OR ${ANDROID_ABI} STREQUAL "arm64-v8a"))
+    target_link_libraries(${NATIVE_LIB}
+            exterahook
+            lsplant
+            dex_builder_static
+            shadowhook)
+endif()
 
 #if (${ANDROID_ABI} STREQUAL "x86" OR ${ANDROID_ABI} STREQUAL "x86_64")
 #    target_link_libraries(${NATIVE_LIB}

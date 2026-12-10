@@ -59,6 +59,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.Adapters.FiltersView;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BackupImageView;
@@ -66,6 +67,7 @@ import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.EllipsizeSpanAnimator;
 import org.telegram.ui.Components.FireworksEffect;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.SectionsScrollView;
 import org.telegram.ui.Components.SnowflakesEffect;
@@ -287,6 +289,24 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     public void setMenuRise(int rise) {
         menuRise = rise;
+    }
+
+    public void setGlassPadding(int padding) {
+    }
+
+    public void setGlassTitleTextSize(int textSize) {
+    }
+
+    public void setMenuOverlayProvider(Utilities.Callback0Return<SimpleActionBarMenuOverlay> provider) {
+    }
+
+    public void setGlassSearchMorph(boolean glassSearchMorph) {
+    }
+
+    public void showMenuOverlay(ActionBarMenuItem item, ItemOptions options) {
+        if (options != null) {
+            options.show();
+        }
     }
 
     @Override

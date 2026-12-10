@@ -1181,6 +1181,10 @@ public class ItemOptions {
         return this;
     }
 
+    public ItemOptions setDismissOnMoveOutside(boolean value) {
+        return this;
+    }
+
     private boolean allowMoveScrim;
     public ItemOptions allowMoveScrim() {
         this.allowMoveScrim = true;

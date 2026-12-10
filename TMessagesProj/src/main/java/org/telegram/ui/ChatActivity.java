@@ -9,6 +9,13 @@
 package org.telegram.ui;
 
 import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
+import com.exteragram.messenger.ExteraFileHandler;
+import com.exteragram.messenger.plugins.PluginsConstants;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.hooks.MenuItemRecord;
+import com.exteragram.messenger.plugins.ui.PluginsActivity;
+import com.exteragram.messenger.plugins.ui.components.PluginsMenuWrapper;
+import com.exteragram.messenger.plugins.utils.MenuContextBuilder;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatPluralStringComma;
@@ -1302,6 +1309,12 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    private final static int OPTION_PLUGINS_ITEMS = 208;
+
+    private ActionBarMenuItem.Item pluginsMenuItem;
+    private PluginsMenuWrapper pluginsMenuWrapper;
+    private MenuContextBuilder chatMenuContextData;
+    private List<MenuItemRecord> pluginsContextMenuItems;
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.messagesRead,
@@ -1732,6 +1745,11 @@ public class ChatActivity extends BaseFragment implements
 
     private final static int chat_menu_topic_create = 73;
     private final static int chat_menu_topics_panel = 75;
+    private final static int bradar_jump_first = 190;
+    private final static int bradar_ghost_exclude = 191;
+    private final static int bradar_hide_chat = 192;
+    private ActionBarMenuItem.Item bradarGhostExcludeItem;
+    private ActionBarMenuItem.Item bradarHideChatItem;
 
     private final static int id_chat_compose_panel = 1000;
 
@@ -3052,7 +3070,8 @@ public class ChatActivity extends BaseFragment implements
             .addGlobal(NotificationCenter.invalidateMotionBackground)
             .addGlobal(NotificationCenter.didSetNewWallpapper)
             .addGlobal(NotificationCenter.didApplyNewTheme)
-            .addGlobal(NotificationCenter.goingToPreviewTheme);
+            .addGlobal(NotificationCenter.goingToPreviewTheme)
+            .addGlobal(NotificationCenter.pluginMenuItemsUpdated);
 
         if (chatMode == MODE_EDIT_BUSINESS_LINK) {
             observersGroup.add(NotificationCenter.businessLinksUpdated);
@@ -4111,6 +4130,27 @@ public class ChatActivity extends BaseFragment implements
                     if (!getMessagesController().getTranslateController().toggleTranslatingDialog(getDialogId(), true)) {
                         updateTopPanel(true);
                     }
+                } else if (id == bradar_jump_first) {
+                    jumpToDate(1);
+                } else if (id == bradar_ghost_exclude) {
+                    boolean excluded = org.telegram.messenger.bradargram.BradarConfig.toggleGhostExcluded(dialog_id);
+                    if (bradarGhostExcludeItem != null) {
+                        bradarGhostExcludeItem.setText(LocaleController.getString(excluded ? R.string.BradarGhostMenuInclude : R.string.BradarGhostMenuExclude));
+                    }
+                    BulletinFactory.of(ChatActivity.this).createSimpleBulletin(R.raw.info, LocaleController.getString(excluded ? R.string.BradarGhostExcludedAdded : R.string.BradarGhostExcludedRemoved)).show();
+                } else if (id == bradar_hide_chat) {
+                    if (org.telegram.messenger.bradargram.BradarConfig.isDialogHidden(dialog_id)) {
+                        org.telegram.messenger.bradargram.BradarConfig.toggleHiddenDialog(dialog_id);
+                        if (bradarHideChatItem != null) {
+                            bradarHideChatItem.setText(LocaleController.getString(R.string.BradarHiddenChatsMenuHide));
+                        }
+                        getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                    } else {
+                        org.telegram.ui.bradargram.BradarHiddenChatsActivity.ensurePinThenHideDialog(ChatActivity.this, dialog_id, () -> {
+                            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+                            finishFragment();
+                        });
+                    }
                 } else if (id == call || id == video_call) {
                     if (currentUser != null && getParentActivity() != null) {
                         VoIPHelper.startCall(currentUser, id == video_call, userInfo != null && userInfo.video_calls_available, getParentActivity(), getMessagesController().getUserFull(currentUser.id), getAccountInstance());
@@ -4520,6 +4560,11 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
+            headerItem.lazilyAddSubItem(bradar_jump_first, R.drawable.msg_home, LocaleController.getString(R.string.BradarJumpToFirst));
+            boolean isGhostExcluded = org.telegram.messenger.bradargram.BradarConfig.isGhostExcluded(dialog_id);
+            bradarGhostExcludeItem = headerItem.lazilyAddSubItem(bradar_ghost_exclude, R.drawable.msg_secret, LocaleController.getString(isGhostExcluded ? R.string.BradarGhostMenuInclude : R.string.BradarGhostMenuExclude));
+            boolean isChatHidden = org.telegram.messenger.bradargram.BradarConfig.isDialogHidden(dialog_id);
+            bradarHideChatItem = headerItem.lazilyAddSubItem(bradar_hide_chat, R.drawable.msg_archive_hide, LocaleController.getString(isChatHidden ? R.string.BradarHiddenChatsMenuUnhide : R.string.BradarHiddenChatsMenuHide));
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }
@@ -4610,6 +4655,25 @@ public class ChatActivity extends BaseFragment implements
         if (currentChat != null && forumTopic != null && chatMode == 0) {
             closeTopicItem = headerItem.lazilyAddSubItem(topic_close, R.drawable.msg_topic_close, LocaleController.getString(R.string.CloseTopic));
             closeTopicItem.setVisibility(currentChat != null && ChatObject.canManageTopic(currentAccount, currentChat, forumTopic) && forumTopic != null && !forumTopic.closed ? View.VISIBLE : View.GONE);
+        }
+        chatMenuContextData = MenuContextBuilder.from(ChatActivity.this)
+                .withChat(currentChat)
+                .withEncryptedChat(currentEncryptedChat)
+                .withUser(currentUser)
+                .withChatFull(chatInfo)
+                .withUserFull(userInfo)
+                .withDialogId(dialog_id);
+        var pluginsMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData);
+        if (headerItem != null) {
+            pluginsMenuWrapper = new PluginsMenuWrapper(headerItem.getPopupLayout().getSwipeBack(), pluginsMenuItems, PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build(), themeDelegate) {
+                @Override
+                public void closeMenu() {
+                    headerItem.toggleSubMenu();
+                }
+            };
+            pluginsMenuItem = headerItem.lazilyAddSwipeBackItem(R.drawable.msg_plugins, null, LocaleController.getString(R.string.Plugins), pluginsMenuWrapper.getSwipeBack());
+            pluginsMenuItem.setVisibility(pluginsMenuItems.isEmpty() ? View.GONE : View.VISIBLE);
+            pluginsMenuItem.setOnClickListener(view -> pluginsMenuItem.openSwipeBack());
         }
         menu.setVisibility(inMenuMode ? View.GONE : View.VISIBLE);
 
@@ -24520,6 +24584,16 @@ public class ChatActivity extends BaseFragment implements
                     updateMessageAnimated(messageObject, false);
                 }
             });
+        } else if (id == NotificationCenter.pluginMenuItemsUpdated) {
+            if (chatMenuContextData != null && pluginsMenuWrapper != null && pluginsMenuItem != null) {
+                var pluginMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.CHAT_ACTION_MENU, chatMenuContextData.build());
+                if (!pluginMenuItems.isEmpty()) {
+                    pluginsMenuItem.setVisibility(View.VISIBLE);
+                    pluginsMenuWrapper.rebuildMenu(pluginMenuItems);
+                } else {
+                    pluginsMenuItem.setVisibility(View.GONE);
+                }
+            }
         } else if (id == NotificationCenter.didUpdateReactions) {
             if (isInScheduleMode()) {
                 return;
@@ -32575,6 +32649,15 @@ public class ChatActivity extends BaseFragment implements
             allowChatActions = false;
         }
 
+        final Map<String, Object> contextData = MenuContextBuilder.from(ChatActivity.this)
+                .withChat(currentChat)
+                .withUser(currentUser)
+                .withDialogId(dialog_id)
+                .withMessage(message)
+                .withGroupedMessage(groupedMessages)
+                .build();
+        pluginsContextMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.MESSAGE_CONTEXT_MENU, contextData);
+
         // an on-chain offer's card has its Decline in this menu: a long press opens it too, not the selection mode
         final boolean onchainOfferCard = message.messageOwner != null && message.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer;
         if (single || type < 2 || type == 20 || onchainOfferCard) {
@@ -32744,7 +32827,7 @@ public class ChatActivity extends BaseFragment implements
             final boolean isReactionsAvailableFinal = !suggestEdit && isReactionsAvailable;
 
             int flags = 0;
-            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo) {
+            if (isReactionsViewAvailable || showMessageSeen || showSponsorInfo || options.contains(OPTION_PLUGINS_ITEMS)) {
                 flags |= ActionBarPopupWindow.ActionBarPopupWindowLayout.FLAG_USE_SWIPEBACK;
             }
 
@@ -33731,6 +33814,26 @@ public class ChatActivity extends BaseFragment implements
                         } else {
                             cell.setVisibility(View.GONE);
                         }
+                    } else if (option == OPTION_PLUGINS_ITEMS) {
+                        PluginsMenuWrapper pluginsPopup = new PluginsMenuWrapper(popupLayout.getSwipeBack(), pluginsContextMenuItems, PluginsConstants.MenuItemTypes.MESSAGE_CONTEXT_MENU, contextData, getResourceProvider()) {
+                            @Override
+                            protected void closeMenu() {
+                                ChatActivity.this.closeMenu();
+                            }
+                        };
+                        int foregroundIndex = popupLayout.addViewToSwipeBack(pluginsPopup.getSwipeBack());
+                        cell.setRightIcon(R.drawable.msg_arrowright);
+                        cell.setOnClickListener(view -> {
+                            if (i >= options.size() || getParentActivity() == null) {
+                                return;
+                            }
+                            popupLayout.getSwipeBack().openForeground(foregroundIndex);
+                        });
+                        cell.setOnLongClickListener(view -> {
+                            closeMenu();
+                            presentFragment(new PluginsActivity());
+                            return true;
+                        });
                     }
                 }
                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.video_processing_pending) {
@@ -38331,7 +38434,7 @@ public class ChatActivity extends BaseFragment implements
         getConnectionsManager().sendRequest(req, null);
     }
 
-    private void didPressMessageUrl(CharacterStyle url, boolean longPress, MessageObject messageObject, ChatMessageCell cell) {
+    public void didPressMessageUrl(CharacterStyle url, boolean longPress, MessageObject messageObject, ChatMessageCell cell) {
         if (url == null || getParentActivity() == null) {
             return;
         }
@@ -43446,6 +43549,9 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 boolean handled = false;
+                if (ExteraFileHandler.open(ChatActivity.this, message)) {
+                    return;
+                }
                 if (message.canPreviewDocument()) {
                     PhotoViewer.getInstance().setParentActivity(ChatActivity.this, themeDelegate);
                     PhotoViewer.getInstance().openPhoto(message, ChatActivity.this, message.type != 0 ? dialog_id : 0, message.type != 0 ? mergeDialogId : 0, message.type != 0 ? getTopicId() : 0, photoViewerProvider);
@@ -47937,6 +48043,11 @@ public class ChatActivity extends BaseFragment implements
                 options.add(9991);
                 icons.add(R.drawable.msg_edit);
             }
+        }
+        if (pluginsContextMenuItems != null && !pluginsContextMenuItems.isEmpty()) {
+            items.add(LocaleController.getString(R.string.Plugins));
+            options.add(OPTION_PLUGINS_ITEMS);
+            icons.add(R.drawable.msg_plugins);
         }
     }
 

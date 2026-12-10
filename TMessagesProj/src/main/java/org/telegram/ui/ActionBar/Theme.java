@@ -5104,6 +5104,17 @@ public class Theme {
             radii[6] = radii[7] = dp(bottomLeft);
         }
 
+        private float padLeft, padTop, padRight, padBottom;
+
+        public void setPadding(float left, float top, float right, float bottom) {
+            padLeft = dp(left);
+            padTop = dp(top);
+            padRight = dp(right);
+            padBottom = dp(bottom);
+            invalidatePath = true;
+            invalidateSelf();
+        }
+
         public void setRadius(float top, float bottom) {
             radii[0] = radii[1] = radii[2] = radii[3] = dp(top);
             radii[4] = radii[5] = radii[6] = radii[7] = dp(bottom);
@@ -5130,6 +5141,10 @@ public class Theme {
                 invalidatePath = false;
                 path.reset();
                 AndroidUtilities.rectTmp.set(getBounds());
+                AndroidUtilities.rectTmp.left += padLeft;
+                AndroidUtilities.rectTmp.top += padTop;
+                AndroidUtilities.rectTmp.right -= padRight;
+                AndroidUtilities.rectTmp.bottom -= padBottom;
                 path.addRoundRect(AndroidUtilities.rectTmp, radii, Path.Direction.CW);
             }
             canvas.drawPath(path, maskPaint);
@@ -8597,6 +8612,9 @@ public class Theme {
         }
 
         int selectedBackgroundColor = currentColors.get(key_chat_selectedBackground);
+        if (selectedBackgroundColor != 0) {
+            selectedBackgroundColor = org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key_chat_selectedBackground, selectedBackgroundColor);
+        }
 
         Drawable drawable = wallpaperOverride != null ? wallpaperOverride : currentWallpaper;
         boolean drawSelectedGradient = drawable instanceof MotionBackgroundDrawable && SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW && selectedBackgroundColor == 0;
@@ -8749,16 +8767,20 @@ public class Theme {
             if (provider.isCompactMode()) {
                 final Integer compactColor = getCompactColor(key, provider);
                 if (compactColor != null) {
-                    return compactColor;
+                    return org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key, compactColor);
                 }
             }
-            return provider.getColor(key);
+            return org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key, provider.getColor(key));
         }
         return getColor(key);
     }
 
+    public static int getDividerColor(@Nullable ResourcesProvider provider) {
+        return provider != null ? provider.getColor(key_divider) : getColor(key_divider);
+    }
+
     public static int getCurrentColor(int key) {
-        return currentColors.get(key);
+        return org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key, currentColors.get(key));
     }
 
     public static int getColor(int key) {
@@ -8774,13 +8796,13 @@ public class Theme {
             // compact mode swaps some message colors for its own keys, see getCompactColor
             final Integer compactColor = getCompactColor(key, null);
             if (compactColor != null) {
-                return compactColor;
+                return org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key, compactColor);
             }
         }
         if (!ignoreAnimation && animatingColors != null) {
             int index = animatingColors.indexOfKey(key);
             if (index >= 0) {
-                return animatingColors.valueAt(index);
+                return org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key, animatingColors.valueAt(index));
             }
         }
         return getColorFromTable(currentColors, key, isDefault);
@@ -8791,6 +8813,10 @@ public class Theme {
      * and not published yet ({@link ThemeAccent#fillAccentColors}).
      */
     private static int getColorFromTable(SparseIntArray currentColors, int key, boolean[] isDefault) {
+        return org.telegram.messenger.bradargram.BradarConfig.applyAccentOverride(key, getColorFromTableRaw(currentColors, key, isDefault));
+    }
+
+    private static int getColorFromTableRaw(SparseIntArray currentColors, int key, boolean[] isDefault) {
         if (serviceBitmapShader != null && (key_chat_serviceText == key || key_chat_serviceLink == key || key_chat_serviceIcon == key
                 || key_chat_stickerReplyLine == key || key_chat_stickerReplyNameText == key || key_chat_stickerReplyMessageText == key)) {
             return 0xffffffff;
@@ -9252,9 +9278,12 @@ public class Theme {
         }
         if (!overrideTheme) {
             int backgroundColor = defaultTheme ? 0 : currentColors.get(key_chat_wallpaper);
-            int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
-            int gradientToColor2 = currentColors.get(key_chat_wallpaper_gradient_to2);
-            int gradientToColor1 = currentColors.get(key_chat_wallpaper_gradient_to1);
+            if (backgroundColor != 0) {
+                backgroundColor = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(backgroundColor, 0);
+            }
+            int gradientToColor3 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(currentColors.get(key_chat_wallpaper_gradient_to3), 3);
+            int gradientToColor2 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(currentColors.get(key_chat_wallpaper_gradient_to2), 2);
+            int gradientToColor1 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(currentColors.get(key_chat_wallpaper_gradient_to1), 1);
 
             if (backgroundColor != 0) {
                 int rotation = currentColors.get(key_chat_wallpaper_gradient_rotation, -1);
@@ -9349,7 +9378,11 @@ public class Theme {
                             settings.wallpaper.setFilterBitmap(true);
                             settings.isCustomTheme = true;
                         } else if (patternBitmap != null || overrideWallpaper.gradientColor1 != 0) {
-                            MotionBackgroundDrawable motionBackgroundDrawable = new MotionBackgroundDrawable(overrideWallpaper.color, overrideWallpaper.gradientColor1, overrideWallpaper.gradientColor2, overrideWallpaper.gradientColor3, overrideWallpaper.rotation, false);
+                            int ow0 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(overrideWallpaper.color, 0);
+                            int ow1 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(overrideWallpaper.gradientColor1, 1);
+                            int ow2 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(overrideWallpaper.gradientColor2, 2);
+                            int ow3 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(overrideWallpaper.gradientColor3, 3);
+                            MotionBackgroundDrawable motionBackgroundDrawable = new MotionBackgroundDrawable(ow0, ow1, ow2, ow3, overrideWallpaper.rotation, false);
                             motionBackgroundDrawable.setPhase(previousPhase);
                             if (patternBitmap != null) {
                                 motionBackgroundDrawable.setPatternBitmap((int) (overrideWallpaper.intensity * 100), patternBitmap);
@@ -9360,7 +9393,7 @@ public class Theme {
                             }
                             settings.wallpaper = motionBackgroundDrawable;
                         } else {
-                            settings.wallpaper = new ColorDrawable(selectedColor);
+                            settings.wallpaper = new ColorDrawable(org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(selectedColor, 0));
                         }
                     } else {
                         File toFile = WallpaperFiles.userPicture(overrideWallpaper.fileName);
@@ -9526,9 +9559,10 @@ public class Theme {
         File file = null;
         int offset = 0;
         if (backgroundColor != 0) {
-            int gradientToColor1 = currentColors.get(key_chat_wallpaper_gradient_to1);
-            int gradientToColor2 = currentColors.get(key_chat_wallpaper_gradient_to2);
-            int gradientToColor3 = currentColors.get(key_chat_wallpaper_gradient_to3);
+            backgroundColor = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(backgroundColor, 0);
+            int gradientToColor1 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(currentColors.get(key_chat_wallpaper_gradient_to1), 1);
+            int gradientToColor2 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(currentColors.get(key_chat_wallpaper_gradient_to2), 2);
+            int gradientToColor3 = org.telegram.messenger.bradargram.BradarConfig.applyAccentWallpaperColor(currentColors.get(key_chat_wallpaper_gradient_to3), 3);
             int rotation = currentColors.get(key_chat_wallpaper_gradient_rotation, -1);
             if (rotation == -1) {
                 rotation = 45;

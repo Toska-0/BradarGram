@@ -4,11 +4,12 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.app.Activity;
-import android.content.Context;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -43,18 +44,65 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * GitHub Releases updater for BradarGram.
- * Checks releases on GitHub, streams APK updates inside an in-app progress dialog,
- * and automatically triggers Android package installation upon download completion.
+ * Supports Beta/Stable channels, silent startup check, release changelog display,
+ * in-app APK download with progress bar & percentages, and automatic Android installer launch.
  */
 public final class BradarUpdater {
 
     private static final String RELEASES_API_URL =
-        "https://api.github.com/repos/" + BradarConfig.GITHUB_REPO + "/releases?per_page=10";
+        "https://api.github.com/repos/" + BradarConfig.GITHUB_REPO + "/releases?per_page=15";
     private static final int CONNECT_TIMEOUT_MS = 12_000;
     private static final int READ_TIMEOUT_MS = 20_000;
     private static final int MAX_REDIRECTS = 8;
+    private static final long AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L;
+
+    private static volatile ReleaseInfo cachedAvailableUpdate;
+    private static volatile boolean startupCheckTriggered = false;
 
     private BradarUpdater() {
+    }
+
+    public static String getCachedAvailableVersionLabel() {
+        ReleaseInfo info = cachedAvailableUpdate;
+        if (info == null) {
+            return null;
+        }
+        String label = !TextUtils.isEmpty(info.name) ? info.name : info.tagName;
+        String ver = !TextUtils.isEmpty(info.tagName) ? info.tagName : info.name;
+        return compareVersions(ver, BradarConfig.MOD_VERSION) > 0 ? label : null;
+    }
+
+    public static void checkInBackgroundIfNeeded(Activity activity, Theme.ResourcesProvider resourcesProvider) {
+        BradarConfig.ensureLoaded();
+        if (startupCheckTriggered || !BradarConfig.autoCheckUpdatesOnStart || activity == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - BradarConfig.lastUpdateCheckMs < AUTO_CHECK_INTERVAL_MS) {
+            return;
+        }
+        startupCheckTriggered = true;
+        Utilities.globalQueue.postRunnable(() -> {
+            CheckResult result = fetchLatestRelease(BradarConfig.updateChannel);
+            BradarConfig.lastUpdateCheckMs = System.currentTimeMillis();
+            BradarConfig.saveLong("lastUpdateCheckMs", BradarConfig.lastUpdateCheckMs);
+            if (result.errorType != CheckResult.OK || result.release == null) {
+                return;
+            }
+            ReleaseInfo latest = result.release;
+            String remoteVer = !TextUtils.isEmpty(latest.tagName) ? latest.tagName : latest.name;
+            if (compareVersions(remoteVer, BradarConfig.MOD_VERSION) <= 0 || TextUtils.isEmpty(latest.apkUrl)) {
+                cachedAvailableUpdate = null;
+                return;
+            }
+            cachedAvailableUpdate = latest;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                showUpdateAvailablePrompt(activity, resourcesProvider, null, latest);
+            }, 1500);
+        });
     }
 
     public static void checkAndDownloadUpdate(BaseFragment fragment) {
@@ -72,7 +120,10 @@ public final class BradarUpdater {
         fragment.showDialog(checkingDialog);
 
         Utilities.globalQueue.postRunnable(() -> {
-            CheckResult result = fetchLatestRelease();
+            CheckResult result = fetchLatestRelease(BradarConfig.updateChannel);
+            BradarConfig.lastUpdateCheckMs = System.currentTimeMillis();
+            BradarConfig.saveLong("lastUpdateCheckMs", BradarConfig.lastUpdateCheckMs);
+
             AndroidUtilities.runOnUIThread(() -> {
                 if (checkingDialog.isShowing()) {
                     try {
@@ -83,23 +134,23 @@ public final class BradarUpdater {
                 if (cancelled.get() || fragment.getParentActivity() == null) {
                     return;
                 }
-                if (result.errorType == CheckResult.ERROR_NOT_FOUND) {
-                    showInfoDialog(fragment, getString(R.string.BradarUpdaterUpToDateTitle), getString(R.string.BradarUpdaterNoReleases));
+                if (result.errorType == CheckResult.ERROR_NOT_FOUND || result.release == null) {
+                    cachedAvailableUpdate = null;
+                    showInfoDialog(activity, resourcesProvider, fragment, getString(R.string.BradarUpdaterUpToDateTitle), getString(R.string.BradarUpdaterNoReleases));
                     return;
                 }
                 if (result.errorType == CheckResult.ERROR_NETWORK) {
-                    showInfoDialog(fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterErrorNetwork));
-                    return;
-                }
-                if (result.release == null) {
-                    showInfoDialog(fragment, getString(R.string.BradarUpdaterUpToDateTitle), getString(R.string.BradarUpdaterNoReleases));
+                    showInfoDialog(activity, resourcesProvider, fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterErrorNetwork));
                     return;
                 }
 
                 ReleaseInfo latest = result.release;
                 String remoteVersion = !TextUtils.isEmpty(latest.tagName) ? latest.tagName : latest.name;
                 if (compareVersions(remoteVersion, BradarConfig.MOD_VERSION) <= 0) {
+                    cachedAvailableUpdate = null;
                     showInfoDialog(
+                        activity,
+                        resourcesProvider,
                         fragment,
                         getString(R.string.BradarUpdaterUpToDateTitle),
                         LocaleController.formatString(
@@ -112,24 +163,54 @@ public final class BradarUpdater {
                 }
 
                 if (TextUtils.isEmpty(latest.apkUrl)) {
-                    showInfoDialog(fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterNoApk));
+                    showInfoDialog(activity, resourcesProvider, fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterNoApk));
                     return;
                 }
 
-                startDownloadAndInstall(fragment, latest);
+                cachedAvailableUpdate = latest;
+                startDownloadAndInstall(activity, resourcesProvider, fragment, latest);
             });
         });
     }
 
-    private static void startDownloadAndInstall(BaseFragment fragment, ReleaseInfo release) {
-        Activity activity = fragment.getParentActivity();
-        if (activity == null) {
+    private static void showUpdateAvailablePrompt(Activity activity, Theme.ResourcesProvider resourcesProvider, BaseFragment fragment, ReleaseInfo release) {
+        String displayVersion = !TextUtils.isEmpty(release.name) ? release.name : release.tagName;
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity, resourcesProvider);
+        builder.setTitle(getString(R.string.BradarUpdaterAvailableTitle));
+
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(24), dp(8), dp(24), 0);
+
+        TextView head = new TextView(activity);
+        head.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        head.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
+        head.setText(LocaleController.formatString(R.string.BradarUpdaterAvailableBody, displayVersion, formatSizeMb(release.apkSize)));
+        container.addView(head, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        if (!TextUtils.isEmpty(release.body)) {
+            ScrollView scroll = new ScrollView(activity);
+            TextView notes = new TextView(activity);
+            notes.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            notes.setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourcesProvider));
+            notes.setText(cleanMarkdownForDisplay(release.body));
+            scroll.addView(notes);
+            container.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 150, 0, 10, 0, 0));
+        }
+
+        builder.setView(container);
+        builder.setPositiveButton(getString(R.string.BradarUpdaterDownloadNow), (d, w) -> startDownloadAndInstall(activity, resourcesProvider, fragment, release));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialogSafe(activity, fragment, builder.create());
+    }
+
+    private static void startDownloadAndInstall(Activity activity, Theme.ResourcesProvider resourcesProvider, BaseFragment fragment, ReleaseInfo release) {
+        if (activity == null || activity.isFinishing()) {
             return;
         }
-        Theme.ResourcesProvider resourcesProvider = fragment.getResourceProvider();
-
         String displayVersion = !TextUtils.isEmpty(release.name) ? release.name : release.tagName;
         AtomicBoolean cancelled = new AtomicBoolean(false);
+        int accent = BradarConfig.getAccentPrimaryColor();
 
         LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -139,11 +220,21 @@ public final class BradarUpdater {
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         subtitleView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
         subtitleView.setText(LocaleController.formatString(R.string.BradarUpdaterDownloadingVersion, displayVersion));
-        container.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
+        container.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+        if (!TextUtils.isEmpty(release.body)) {
+            ScrollView scroll = new ScrollView(activity);
+            TextView changelogView = new TextView(activity);
+            changelogView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+            changelogView.setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourcesProvider));
+            changelogView.setText(cleanMarkdownForDisplay(release.body));
+            scroll.addView(changelogView);
+            container.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 110, 0, 0, 0, 12));
+        }
 
         LineProgressView progressView = new LineProgressView(activity);
-        progressView.setBackColor(Theme.multAlpha(Theme.getColor(Theme.key_dialogTextBlue2, resourcesProvider), 0.18f));
-        progressView.setProgressColor(0xFF28B885);
+        progressView.setBackColor(Theme.multAlpha(accent, 0.20f));
+        progressView.setProgressColor(accent);
         progressView.setProgress(0f, false);
         container.addView(progressView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 4, 0, 0, 0, 10));
 
@@ -160,7 +251,7 @@ public final class BradarUpdater {
         TextView percentView = new TextView(activity);
         percentView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         percentView.setTypeface(AndroidUtilities.bold());
-        percentView.setTextColor(0xFF28B885);
+        percentView.setTextColor(accent);
         percentView.setText("0%");
         metricsRow.addView(percentView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
@@ -174,7 +265,7 @@ public final class BradarUpdater {
         AlertDialog progressDialog = builder.create();
         progressDialog.setCanceledOnTouchOutside(false);
         progressDialog.setOnCancelListener(d -> cancelled.set(true));
-        fragment.showDialog(progressDialog);
+        showDialogSafe(activity, fragment, progressDialog);
 
         Thread downloadThread = new Thread(() -> {
             File cacheDir = new File(ApplicationLoader.getFilesDirFixed(), "cache");
@@ -261,18 +352,17 @@ public final class BradarUpdater {
                         } catch (Exception ignore) {
                         }
                     }
-                    Activity currentActivity = fragment.getParentActivity();
-                    if (currentActivity != null) {
+                    if (!activity.isFinishing()) {
                         boolean launched = AndroidUtilities.openForView(
                             finalFile,
                             finalFile.getName(),
                             "application/vnd.android.package-archive",
-                            currentActivity,
-                            fragment.getResourceProvider(),
+                            activity,
+                            resourcesProvider,
                             false
                         );
                         if (!launched) {
-                            showInfoDialog(fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterDownloadFailed));
+                            showInfoDialog(activity, resourcesProvider, fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterDownloadFailed));
                         }
                     }
                 });
@@ -286,8 +376,8 @@ public final class BradarUpdater {
                         } catch (Exception ignore) {
                         }
                     }
-                    if (!cancelled.get() && fragment.getParentActivity() != null) {
-                        showInfoDialog(fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterDownloadFailed));
+                    if (!cancelled.get() && !activity.isFinishing()) {
+                        showInfoDialog(activity, resourcesProvider, fragment, getString(R.string.BradarUpdaterErrorTitle), getString(R.string.BradarUpdaterDownloadFailed));
                     }
                 });
             } finally {
@@ -299,7 +389,7 @@ public final class BradarUpdater {
         downloadThread.start();
     }
 
-    private static CheckResult fetchLatestRelease() {
+    private static CheckResult fetchLatestRelease(int channel) {
         HttpURLConnection connection = null;
         try {
             connection = openWithRedirects(RELEASES_API_URL, true);
@@ -324,6 +414,9 @@ public final class BradarUpdater {
             for (int i = 0; i < releases.length(); i++) {
                 JSONObject obj = releases.optJSONObject(i);
                 if (obj == null || obj.optBoolean("draft", false)) {
+                    continue;
+                }
+                if (channel == BradarConfig.UPDATE_CHANNEL_STABLE && obj.optBoolean("prerelease", false)) {
                     continue;
                 }
                 ReleaseInfo parsed = parseRelease(obj);
@@ -379,9 +472,21 @@ public final class BradarUpdater {
         return new ReleaseInfo(
             obj.optString("tag_name", ""),
             obj.optString("name", ""),
+            obj.optString("body", ""),
             apkUrl,
             apkSize
         );
+    }
+
+    private static String cleanMarkdownForDisplay(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replace("### ", "")
+            .replace("## ", "")
+            .replace("# ", "")
+            .replace("**", "")
+            .trim();
     }
 
     private static HttpURLConnection openWithRedirects(String urlStr, boolean jsonApi) throws IOException {
@@ -414,9 +519,6 @@ public final class BradarUpdater {
         throw new IOException("Too many redirects");
     }
 
-    /**
-     * Compares semver-like release strings such as "v0.1.0-beta" and "0.1.0 beta build".
-     */
     static int compareVersions(String remoteRaw, String localRaw) {
         ParsedVersion r = ParsedVersion.parse(remoteRaw);
         ParsedVersion l = ParsedVersion.parse(localRaw);
@@ -434,6 +536,13 @@ public final class BradarUpdater {
         return Integer.compare(r.preNumber, l.preNumber);
     }
 
+    private static String formatSizeMb(long bytes) {
+        if (bytes <= 0) {
+            return "APK";
+        }
+        return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
     private static String formatProgressSize(long downloadedBytes, long totalBytes) {
         double downMb = downloadedBytes / (1024.0 * 1024.0);
         if (totalBytes > 0) {
@@ -443,27 +552,36 @@ public final class BradarUpdater {
         return String.format(Locale.US, "%.1f MB", downMb);
     }
 
-    private static void showInfoDialog(BaseFragment fragment, String title, String message) {
-        Activity activity = fragment.getParentActivity();
-        if (activity == null) {
+    private static void showDialogSafe(Activity activity, BaseFragment fragment, AlertDialog dialog) {
+        if (fragment != null && fragment.getParentActivity() != null) {
+            fragment.showDialog(dialog);
+        } else if (activity != null && !activity.isFinishing()) {
+            dialog.show();
+        }
+    }
+
+    private static void showInfoDialog(Activity activity, Theme.ResourcesProvider resourcesProvider, BaseFragment fragment, String title, String message) {
+        if (activity == null || activity.isFinishing()) {
             return;
         }
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity, fragment.getResourceProvider());
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity, resourcesProvider);
         builder.setTitle(title);
         builder.setMessage(message);
         builder.setPositiveButton(getString(R.string.OK), null);
-        fragment.showDialog(builder.create());
+        showDialogSafe(activity, fragment, builder.create());
     }
 
     private static final class ReleaseInfo {
         final String tagName;
         final String name;
+        final String body;
         final String apkUrl;
         final long apkSize;
 
-        ReleaseInfo(String tagName, String name, String apkUrl, long apkSize) {
+        ReleaseInfo(String tagName, String name, String body, String apkUrl, long apkSize) {
             this.tagName = tagName;
             this.name = name;
+            this.body = body;
             this.apkUrl = apkUrl;
             this.apkSize = apkSize;
         }

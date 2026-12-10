@@ -121,6 +121,8 @@ import org.telegram.messenger.DocumentObject;
 import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
+import com.exteragram.messenger.ExteraFileHandler;
+import java.io.File;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.FlagSecureReason;
 import org.telegram.messenger.ImageLoader;
@@ -14484,7 +14486,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     radialProgress.setColorKeys(Theme.key_chat_inLoader, Theme.key_chat_inLoaderSelected, Theme.key_chat_inMediaIcon, Theme.key_chat_inMediaIconSelected);
                 }
                 if (buttonState == -1) {
-                    return MediaActionDrawable.ICON_FILE;
+                    String path = currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.attachPath != null && !currentMessageObject.messageOwner.attachPath.isEmpty()
+                            ? currentMessageObject.messageOwner.attachPath
+                            : FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner).getAbsolutePath();
+                    return ExteraFileHandler.getFileIcon(TextUtils.isEmpty(path) ? null : new File(path), currentMessageObject.getDocumentName(), currentMessageObject);
                 } else if (buttonState == 0) {
                     return MediaActionDrawable.ICON_DOWNLOAD;
                 } else if (buttonState == 1) {
@@ -15729,9 +15734,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (org.telegram.messenger.bradargram.BradarConfig.showMessageId && currentMessageObject.getId() > 0 && !TextUtils.isEmpty(timeString)) {
             timeString = "#" + currentMessageObject.getId() + " " + timeString;
         }
-        if (org.telegram.messenger.bradargram.BradarConfig.isMessageDeleted(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId()) && !TextUtils.isEmpty(timeString)) {
-            timeString = getString(R.string.BradarDeletedBadge) + " · " + timeString;
-        }
         if (currentMessageObject.messageOwner.video_processing_pending) {
             timeString = formatString(R.string.ScheduledTimeApprox, timeString);
         }
@@ -15775,12 +15777,25 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 currentTimeString = TextUtils.concat(formatString(R.string.MessageScheduledRepeatSeconds, period), ", ", currentTimeString);
             }
         }
+        if (org.telegram.messenger.bradargram.BradarConfig.isMessageDeleted(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId()) && currentTimeString != null && currentTimeString.length() > 0) {
+            SpannableStringBuilder deletedSb = new SpannableStringBuilder("\u0020 ");
+            ColoredImageSpan trashSpan = new ColoredImageSpan(R.drawable.msg_delete_filled, ColoredImageSpan.ALIGN_CENTER);
+            trashSpan.setSize(dp(12));
+            trashSpan.setOverrideColor(0xFFFF3B30);
+            deletedSb.setSpan(trashSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            deletedSb.append(currentTimeString);
+            currentTimeString = deletedSb;
+        }
         if (org.telegram.messenger.bradargram.BradarConfig.monospaceTimestamps) {
             Theme.chat_timePaint.setTypeface(Typeface.MONOSPACE);
         } else {
             Theme.chat_timePaint.setTypeface(Typeface.DEFAULT);
         }
-        timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
+        if (currentTimeString instanceof Spanned) {
+            timeTextWidth = timeWidth = (int) Math.ceil(Layout.getDesiredWidth(currentTimeString, Theme.chat_timePaint));
+        } else {
+            timeTextWidth = timeWidth = (int) Math.ceil(Theme.chat_timePaint.measureText(currentTimeString, 0, currentTimeString == null ? 0 : currentTimeString.length()));
+        }
         if (currentMessageObject.scheduled && currentMessageObject.messageOwner.date == 0x7FFFFFFE || currentMessageObject.notime) {
             timeWidth -= dp(8);
         }
@@ -17562,7 +17577,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             return;
         }
 
-        final int sponosoredAlpha = (int) (255 * (1f - isSponsoredMessageHidden.getFloatValue()));
+        final boolean isBradarDeleted = currentMessageObject != null && org.telegram.messenger.bradargram.BradarConfig.isMessageDeleted(currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId());
+        final int sponosoredAlpha = Math.min((int) (255 * (1f - isSponsoredMessageHidden.getFloatValue())), isBradarDeleted ? 155 : 255);
         if (sponosoredAlpha == 0) {
             return;
         }

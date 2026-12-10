@@ -47,6 +47,10 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.IUpdateLayout;
 import org.telegram.ui.LauncherIconController;
 
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.security.SensitiveRequestSwitch;
+import com.exteragram.messenger.utils.system.AppProcess;
+
 import java.io.File;
 import java.util.Locale;
 
@@ -196,6 +200,9 @@ public class ApplicationLoader extends Application {
         applicationInited = true;
         org.telegram.messenger.bradargram.BradarConfig.ensureLoaded();
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        SensitiveRequestSwitch.init(ApplicationLoader.applicationContext);
+        configureEmbeddedExteraHook();
+        PluginsController.applyArtOpts();
 
         try {
             LocaleController.getInstance(); //TODO improve
@@ -278,6 +285,12 @@ public class ApplicationLoader extends Application {
             DownloadController.getInstance(a);
         }
         BillingController.getInstance().startConnection();
+        PluginsController.getInstance().init(com.exteragram.messenger.ExteraConfig.getPluginsSafeMode(), () -> {
+            PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_START);
+            if (!ApplicationLoader.mainInterfacePaused) {
+                PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_RESUME);
+            }
+        });
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
         // frame does not wait for it.
         AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(() -> {
@@ -300,6 +313,10 @@ public class ApplicationLoader extends Application {
         }
 
         super.onCreate();
+
+        if (AppProcess.isPluginAnalyzer()) {
+            return;
+        }
 
         // The widget engine's isolated process has no files, network or accounts: none of the client starts there.
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
@@ -340,6 +357,9 @@ public class ApplicationLoader extends Application {
         }
 
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        SensitiveRequestSwitch.init(ApplicationLoader.applicationContext);
+        configureEmbeddedExteraHook();
+        PluginsController.applyArtOpts();
 
         try {
             ConnectionsManager.native_setJava(false);
@@ -390,6 +410,25 @@ public class ApplicationLoader extends Application {
         NotificationCenter.sanitize();
     });
 
+    private static volatile boolean exteraHookEmbeddedConfigured;
+
+    private static void configureEmbeddedExteraHook() {
+        if (!BuildConfig.EXTERA_HOOK_EMBEDDED || exteraHookEmbeddedConfigured) {
+            return;
+        }
+        synchronized (ApplicationLoader.class) {
+            if (exteraHookEmbeddedConfigured) {
+                return;
+            }
+            try {
+                Class.forName("com.exteragram.hook.ExteraHook").getMethod("useEmbeddedRuntime").invoke(null);
+                exteraHookEmbeddedConfigured = true;
+            } catch (Throwable t) {
+                FileLog.e("Failed to configure embedded exteraHook runtime", t);
+            }
+        }
+    }
+
     public static void startPushService() {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
         boolean enabled;
@@ -412,6 +451,9 @@ public class ApplicationLoader extends Application {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (AppProcess.isPluginAnalyzer()) {
+            return;
+        }
         // The widget engine's isolated process skips the client's start in onCreate, and so does every callback after it.
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
             return;

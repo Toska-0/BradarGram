@@ -14,6 +14,9 @@ import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.ui.Components.Premium.LimitReachedBottomSheet.TYPE_BOOSTS_FOR_USERS;
 
 import android.Manifest;
+import com.exteragram.messenger.plugins.PluginsConstants;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.utils.IntentsController;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -1266,6 +1269,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showTosActivity(account, UserConfig.getInstance(account).unacceptedTermsOfService);
         }
         updateCurrentConnectionState(currentAccount);
+        PluginsController.getInstance().loadPluginSettings();
 
         switchingAccount = false;
     }
@@ -1554,6 +1558,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return true;
         }
         if (GiftRecipientSheet.handleIntent(intent, progress)) {
+            return true;
+        }
+        if (intent != null && IntentsController.INSTANCE.handleIntent(intent)) {
             return true;
         }
         if (AndroidUtilities.handleProxyIntent(this, intent, true)) {
@@ -6135,6 +6142,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private boolean firstAppUpdateCheck = true;
     public void checkAppUpdate(boolean force, Browser.Progress progress) {
+        if (!force) {
+            org.telegram.ui.bradargram.BradarUpdater.checkInBackgroundIfNeeded(this, null);
+        }
         if (!ApplicationLoader.isStandaloneBuild() && !ApplicationLoader.isBetaBuild()) {
             return;
         }
@@ -6920,6 +6930,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         isResumed = false;
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
+        PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_PAUSE);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
         int account = currentAccount;
@@ -7131,6 +7142,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (activeInstanceCount == 0) {
             onDestroyStaticResources();
         }
+        PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_STOP);
 
 
         MediaController.getInstance().setBaseActivity(this, false);
@@ -7313,6 +7325,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (ApplicationLoader.applicationLoaderInstance != null) {
             ApplicationLoader.applicationLoaderInstance.onResume();
         }
+        PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_RESUME);
         if (whenResumed != null) {
             whenResumed.run();
             whenResumed = null;

@@ -395,6 +395,9 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         textView.setText(text);
     }
 
+    public void setDividerVisible(boolean visible) {
+    }
+
     public void setSubtextColor(int color) {
         if (subtextView != null) {
             // the caller owns the subtext color now: drop the default key binding

@@ -158,6 +158,12 @@ public class BaseFragmentSimpleGlass {
         return createActionBarFadeDrawable(glassEngine, glassSourceForFadeDrawable, glassBackgroundSourceColor, view);
     }
 
+    public void updateActionBarFadeDrawable(View view) {
+        if (view != null) {
+            view.invalidate();
+        }
+    }
+
     /**
      * The content fading out under a header, blurred more and more towards it, of a glass engine and its blurred source
      * (e.g. the attach menu's); the overlay of its background color.

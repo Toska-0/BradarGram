@@ -70,6 +70,7 @@ import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 
 import org.telegram.PhoneFormat.PhoneFormat;
+import com.exteragram.messenger.ExteraFileHandler;
 import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.tgnet.TLObject;
@@ -8165,7 +8166,7 @@ public class RichMessageLayout {
             if (file != null && file.exists()) {
                 DownloadController.getInstance(root.currentAccount).removeLoadingFileObserver(this);
                 buttonState = 0;
-                radialProgress.setIcon(hasPreview ? MediaActionDrawable.ICON_NONE : MediaActionDrawable.ICON_FILE, false, animated);
+                radialProgress.setIcon(hasPreview ? MediaActionDrawable.ICON_NONE : ExteraFileHandler.getFileIcon(file, FileLoader.getDocumentFileName(document), null), false, animated);
             } else if (!TextUtils.isEmpty(fileName)) {
                 DownloadController.getInstance(root.currentAccount).addLoadingFileObserver(fileName, null, this);
                 if (FileLoader.getInstance(root.currentAccount).isLoadingFile(fileName)) {

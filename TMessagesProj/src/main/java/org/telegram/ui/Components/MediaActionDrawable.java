@@ -16,8 +16,12 @@ import android.text.TextPaint;
 import android.view.animation.DecelerateInterpolator;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
+import androidx.core.content.ContextCompat;
+import com.exteragram.messenger.plugins.PluginsController;
 
 public class MediaActionDrawable extends Drawable {
 
@@ -37,6 +41,18 @@ public class MediaActionDrawable extends Drawable {
     public static final int ICON_CANCEL_PERCENT = 13;
     public static final int ICON_CANCEL_FILL = 14;
     public static final int ICON_UPDATE = 15;
+    public static final int ICON_PLUGIN = 16;
+
+    public static boolean isCustomFileIcon(int icon) {
+        return icon == ICON_PLUGIN || PluginsController.isPluginFileIcon(icon);
+    }
+
+    private Drawable getCustomIconDrawable(int icon) {
+        Drawable d = icon == ICON_PLUGIN
+                ? ContextCompat.getDrawable(ApplicationLoader.applicationContext, R.drawable.msg_plugins)
+                : PluginsController.getPluginFileIconDrawable(icon);
+        return d != null && d.getConstantState() != null ? d.getConstantState().newDrawable().mutate() : d;
+    }
 
     private TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     public Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -616,6 +632,12 @@ public class MediaActionDrawable extends Drawable {
             nextPath = Theme.chat_filePath;
         } else if (currentIcon == ICON_FILE) {
             previousPath = Theme.chat_filePath;
+        }
+        if (isCustomFileIcon(nextIcon)) {
+            nextDrawable = getCustomIconDrawable(nextIcon);
+        }
+        if (isCustomFileIcon(currentIcon)) {
+            previousDrawable = getCustomIconDrawable(currentIcon);
         }
         if (nextIcon == ICON_FIRE) {
             nextDrawable = Theme.chat_flameIcon;

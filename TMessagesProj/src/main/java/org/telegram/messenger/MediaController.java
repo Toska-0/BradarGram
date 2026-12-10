@@ -1482,7 +1482,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         });
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                currentPlaybackSpeed = MessagesController.getGlobalMainSettings().getFloat("playbackSpeed", 1.0f);
+                currentPlaybackSpeed = MessagesController.getGlobalMainSettings().getFloat("playbackSpeed", org.telegram.messenger.bradargram.BradarConfig.defaultVoiceSpeed);
                 currentMusicPlaybackSpeed = MessagesController.getGlobalMainSettings().getFloat("musicPlaybackSpeed", 1.0f);
                 fastPlaybackSpeed = MessagesController.getGlobalMainSettings().getFloat("fastPlaybackSpeed", 1.8f);
                 fastMusicPlaybackSpeed = MessagesController.getGlobalMainSettings().getFloat("fastMusicPlaybackSpeed", 1.8f);
@@ -2419,7 +2419,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public void startRaiseToEarSensors(ChatActivity chatActivity) {
-        if (org.telegram.messenger.bradargram.BradarConfig.disableProximitySensor) {
+        if (org.telegram.messenger.bradargram.BradarConfig.disableProximitySensor || org.telegram.messenger.bradargram.BradarConfig.disableVoiceAutoPauseOnScroll) {
             return;
         }
         if (chatActivity == null || accelerometerSensor == null && (gravitySensor == null || linearAcceleration == null) || proximitySensor == null) {

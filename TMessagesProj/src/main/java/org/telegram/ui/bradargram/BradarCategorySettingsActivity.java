@@ -9,6 +9,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -20,6 +21,7 @@ import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MediaController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
@@ -28,6 +30,7 @@ import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.RadioCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BulletinFactory;
@@ -64,6 +67,7 @@ public class BradarCategorySettingsActivity extends BaseFragment {
     private static final int ID_HIDE_FAB_DIALOGS = 106;
     private static final int ID_HIDE_SPONSORED = 107;
     private static final int ID_BUBBLE_RADIUS = 108;
+    private static final int ID_CHAT_LIST_STYLE = 109;
 
     // Avatars
     private static final int ID_HIDE_AVATARS_DIALOGS = 201;
@@ -93,6 +97,12 @@ public class BradarCategorySettingsActivity extends BaseFragment {
     private static final int ID_FORWARD_NO_QUOTE = 407;
     private static final int ID_DISABLE_PROXIMITY = 408;
     private static final int ID_DISABLE_AUTOPLAY_GIF = 409;
+    private static final int ID_HIDE_INPUT_GIFT = 410;
+    private static final int ID_CONFIRM_LINKS = 411;
+    private static final int ID_TRANSLATE_NO_LIMIT = 412;
+    private static final int ID_DEFAULT_VOICE_SPEED = 413;
+    private static final int ID_DISABLE_VOICE_AUTOPAUSE = 414;
+    private static final int ID_PHOTO_HQ_DEFAULT = 415;
 
     // Privacy
     private static final int ID_GHOST_MASTER = 500;
@@ -104,12 +114,17 @@ public class BradarCategorySettingsActivity extends BaseFragment {
     private static final int ID_SAVE_DELETED = 506;
     private static final int ID_SAVE_EDIT_HISTORY = 507;
     private static final int ID_DISABLE_SCREENSHOTS = 508;
+    private static final int ID_GHOST_EXCLUDED = 509;
+    private static final int ID_HIDDEN_CHATS = 510;
+    private static final int ID_SAVE_DELETED_MEDIA = 511;
+    private static final int ID_CLEAR_ANTI_DELETE = 512;
 
     // Profile
     private static final int ID_HIDE_PHONE = 601;
     private static final int ID_SHOW_USER_ID = 602;
     private static final int ID_SHOW_DC_ID = 603;
     private static final int ID_SHOW_REG_DATE = 604;
+    private static final int ID_LOCAL_PREMIUM = 605;
 
     // Navigation
     private static final int ID_HIDE_ALL_CHATS_TAB = 701;
@@ -120,6 +135,8 @@ public class BradarCategorySettingsActivity extends BaseFragment {
     private final int category;
     private UniversalRecyclerView listView;
     private AvatarRadiusEditorView avatarEditorView;
+    private AppearancePreviewView appearancePreviewView;
+    private TypographyPreviewView typographyPreviewView;
 
     public BradarCategorySettingsActivity(int category) {
         this.category = category;
@@ -154,6 +171,10 @@ public class BradarCategorySettingsActivity extends BaseFragment {
             avatarEditorView = new AvatarRadiusEditorView(context, resourceProvider, () ->
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload)
             );
+        } else if (category == CATEGORY_APPEARANCE) {
+            appearancePreviewView = new AppearancePreviewView(context, resourceProvider, this::applyAccentGlobally);
+        } else if (category == CATEGORY_TYPOGRAPHY) {
+            typographyPreviewView = new TypographyPreviewView(context, resourceProvider);
         }
 
         FrameLayout contentView = new FrameLayout(context);
@@ -197,15 +218,18 @@ public class BradarCategorySettingsActivity extends BaseFragment {
         BradarConfig.ensureLoaded();
         switch (category) {
             case CATEGORY_APPEARANCE:
+                items.add(UItem.asCustom(appearancePreviewView));
+                items.add(UItem.asShadow(null));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderInterface)));
+                items.add(UItem.asButton(ID_CHAT_LIST_STYLE, getString(R.string.BradarOptChatListStyle), getChatListStyleLabel()));
                 items.add(UItem.asCheck(ID_HIDE_STORIES, getString(R.string.BradarOptHideStories)).setChecked(BradarConfig.hideStoriesInDialogs));
                 items.add(UItem.asCheck(ID_HIDE_FAB_DIALOGS, getString(R.string.BradarOptHideFabDialogs)).setChecked(BradarConfig.hideFloatingButtonInDialogs));
                 items.add(UItem.asCheck(ID_HIDE_SPONSORED, getString(R.string.BradarOptHideSponsored)).setChecked(BradarConfig.hideSponsoredMessages));
                 items.add(UItem.asCheck(ID_COMPACT_CHATS, getString(R.string.BradarOptCompactChats)).setChecked(BradarConfig.compactChatList));
-                items.add(UItem.asCheck(ID_DISABLE_BLUR, getString(R.string.BradarOptDisableBlur)).setChecked(BradarConfig.disableBlur));
+                items.add(UItem.asButtonCheck(ID_DISABLE_BLUR, getString(R.string.BradarOptDisableBlur), getString(R.string.BradarOptDisableBlurDesc)).setChecked(BradarConfig.disableBlur));
                 items.add(UItem.asShadow(null));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderFormatting)));
-                items.add(UItem.asCheck(ID_EXACT_NUMBERS, getString(R.string.BradarOptExactNumbers)).setChecked(BradarConfig.showExactNumbers));
+                items.add(UItem.asButtonCheck(ID_EXACT_NUMBERS, getString(R.string.BradarOptExactNumbers), getString(R.string.BradarOptExactNumbersDesc)).setChecked(BradarConfig.showExactNumbers));
                 items.add(UItem.asCheck(ID_TIME_SECONDS, getString(R.string.BradarOptTimeSeconds)).setChecked(BradarConfig.showTimeWithSeconds));
                 items.add(UItem.asButton(ID_BUBBLE_RADIUS, getString(R.string.BradarOptBubbleRadius), getBubbleRadiusLabel()));
                 items.add(UItem.asShadow(getString(R.string.BradarAppearanceFooter)));
@@ -224,6 +248,8 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 break;
 
             case CATEGORY_TYPOGRAPHY:
+                items.add(UItem.asCustom(typographyPreviewView));
+                items.add(UItem.asShadow(null));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderFonts)));
                 items.add(UItem.asRadio(ID_FONT_DEFAULT, getString(R.string.BradarFontDefault)).setChecked(BradarConfig.fontStyle == BradarConfig.FONT_STYLE_DEFAULT));
                 items.add(UItem.asRadio(ID_FONT_SYSTEM, getString(R.string.BradarFontSystem)).setChecked(BradarConfig.fontStyle == BradarConfig.FONT_STYLE_SYSTEM));
@@ -234,7 +260,7 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 items.add(UItem.asButton(ID_CHAT_FONT_SIZE, getString(R.string.BradarOptChatFontSize), SharedConfig.fontSize + " sp"));
                 items.add(UItem.asCheck(ID_BOLD_CHAT_TITLES, getString(R.string.BradarOptBoldTitles)).setChecked(BradarConfig.boldChatTitles));
                 items.add(UItem.asCheck(ID_MONO_TIMESTAMPS, getString(R.string.BradarOptMonoTimestamps)).setChecked(BradarConfig.monospaceTimestamps));
-                items.add(UItem.asCheck(ID_ICON_EDITED, getString(R.string.BradarOptIconEdited)).setChecked(BradarConfig.iconEditedLabel));
+                items.add(UItem.asButtonCheck(ID_ICON_EDITED, getString(R.string.BradarOptIconEdited), getString(R.string.BradarOptIconEditedDesc)).setChecked(BradarConfig.iconEditedLabel));
                 items.add(UItem.asCheck(ID_DISABLE_EMOJI_STATUS, getString(R.string.BradarOptDisableEmojiStatus)).setChecked(BradarConfig.disableEmojiStatuses));
                 items.add(UItem.asShadow(getString(R.string.BradarTypographyFooter)));
                 break;
@@ -242,13 +268,19 @@ public class BradarCategorySettingsActivity extends BaseFragment {
             case CATEGORY_CHATS:
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderBehavior)));
                 items.add(UItem.asButton(ID_DOUBLE_TAP_ACTION, getString(R.string.BradarOptDoubleTap), getDoubleTapLabel()));
+                items.add(UItem.asButtonCheck(ID_HIDE_INPUT_GIFT, getString(R.string.BradarOptHideInputGift), getString(R.string.BradarOptHideInputGiftDesc)).setChecked(BradarConfig.hideInputGiftButton));
                 items.add(UItem.asCheck(ID_HIDE_KEYBOARD_SCROLL, getString(R.string.BradarOptHideKeyboardScroll)).setChecked(BradarConfig.hideKeyboardOnScroll));
                 items.add(UItem.asCheck(ID_DISABLE_NEXT_CHANNEL, getString(R.string.BradarOptDisableNextChannel)).setChecked(BradarConfig.disableNextChannel));
                 items.add(UItem.asCheck(ID_DISABLE_PROXIMITY, getString(R.string.BradarOptDisableProximity)).setChecked(BradarConfig.disableProximitySensor));
+                items.add(UItem.asButtonCheck(ID_DISABLE_VOICE_AUTOPAUSE, getString(R.string.BradarOptDisableVoiceAutoPause), getString(R.string.BradarOptDisableVoiceAutoPauseDesc)).setChecked(BradarConfig.disableVoiceAutoPauseOnScroll));
+                items.add(UItem.asButton(ID_DEFAULT_VOICE_SPEED, getString(R.string.BradarOptDefaultVoiceSpeed), getVoiceSpeedLabel()));
+                items.add(UItem.asButtonCheck(ID_PHOTO_HQ_DEFAULT, getString(R.string.BradarOptPhotoHighQuality), getString(R.string.BradarOptPhotoHighQualityDesc)).setChecked(SharedConfig.photoHighQualityDefault));
                 items.add(UItem.asCheck(ID_DISABLE_AUTOPLAY_GIF, getString(R.string.BradarOptDisableAutoPlayGif)).setChecked(BradarConfig.disableAutoPlayGifs));
                 items.add(UItem.asShadow(null));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderMessagesForward)));
                 items.add(UItem.asCheck(ID_FORWARD_NO_QUOTE, getString(R.string.BradarOptForwardNoQuote)).setChecked(BradarConfig.forwardWithoutQuote));
+                items.add(UItem.asButtonCheck(ID_CONFIRM_LINKS, getString(R.string.BradarOptConfirmLinks), getString(R.string.BradarOptConfirmLinksDesc)).setChecked(BradarConfig.confirmExternalLinks));
+                items.add(UItem.asButtonCheck(ID_TRANSLATE_NO_LIMIT, getString(R.string.BradarOptTranslateNoLimit), getString(R.string.BradarOptTranslateNoLimitDesc)).setChecked(BradarConfig.translateNoLimitUI));
                 items.add(UItem.asCheck(ID_SHOW_MESSAGE_ID, getString(R.string.BradarOptShowMsgId)).setChecked(BradarConfig.showMessageId));
                 items.add(UItem.asShadow(null));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderConfirmations)));
@@ -275,13 +307,17 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 items.add(UItem.asCheck(ID_DONT_READ_STORIES, getString(R.string.BradarOptDontReadStories)).setChecked(BradarConfig.dontReadStories));
                 items.add(UItem.asCheck(ID_DONT_READ_VOICE, getString(R.string.BradarOptDontReadVoice)).setChecked(BradarConfig.dontReadVoiceMessages));
                 items.add(UItem.asCheck(ID_STAY_OFFLINE, getString(R.string.BradarOptStayOffline)).setChecked(BradarConfig.stayOffline));
+                items.add(UItem.asButton(ID_GHOST_EXCLUDED, getString(R.string.BradarGhostExcludedTitle), String.valueOf(BradarConfig.getGhostExcludedDialogs().size())));
                 items.add(UItem.asShadow(getString(R.string.BradarGhostFooter)));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderAntiDelete)));
-                items.add(UItem.asCheck(ID_SAVE_DELETED, getString(R.string.BradarOptSaveDeleted)).setChecked(BradarConfig.saveDeletedMessages));
-                items.add(UItem.asCheck(ID_SAVE_EDIT_HISTORY, getString(R.string.BradarOptSaveEditHistory)).setChecked(BradarConfig.saveEditHistory));
+                items.add(UItem.asButtonCheck(ID_SAVE_DELETED, getString(R.string.BradarOptSaveDeleted), getString(R.string.BradarOptSaveDeletedDesc)).setChecked(BradarConfig.saveDeletedMessages));
+                items.add(UItem.asCheck(ID_SAVE_DELETED_MEDIA, getString(R.string.BradarOptSaveDeletedMedia)).setChecked(BradarConfig.saveDeletedMedia));
+                items.add(UItem.asButtonCheck(ID_SAVE_EDIT_HISTORY, getString(R.string.BradarOptSaveEditHistory), getString(R.string.BradarOptSaveEditHistoryDesc)).setChecked(BradarConfig.saveEditHistory));
+                items.add(UItem.asButton(ID_CLEAR_ANTI_DELETE, getString(R.string.BradarAntiDeleteClear), LocaleController.formatString(R.string.BradarAntiDeleteStats, BradarConfig.getDeletedMessagesCount(), BradarConfig.getEditHistoryCount())));
                 items.add(UItem.asShadow(getString(R.string.BradarAntiDeleteFooter)));
                 items.add(UItem.asHeader(getString(R.string.BradarHeaderSecurity)));
-                items.add(UItem.asCheck(ID_DISABLE_SCREENSHOTS, getString(R.string.BradarOptDisableScreenshots)).setChecked(BradarConfig.disableScreenshots));
+                items.add(UItem.asButtonCheck(ID_DISABLE_SCREENSHOTS, getString(R.string.BradarOptDisableScreenshots), getString(R.string.BradarOptDisableScreenshotsDesc)).setChecked(BradarConfig.disableScreenshots));
+                items.add(UItem.asButton(ID_HIDDEN_CHATS, getString(R.string.BradarHiddenChatsTitle), String.valueOf(BradarConfig.getHiddenDialogs().size())));
                 items.add(UItem.asShadow(getString(R.string.BradarSecurityFooter)));
                 break;
 
@@ -291,14 +327,25 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 items.add(UItem.asCheck(ID_SHOW_USER_ID, getString(R.string.BradarOptShowUserId)).setChecked(BradarConfig.showUserIdInProfile));
                 items.add(UItem.asCheck(ID_SHOW_DC_ID, getString(R.string.BradarOptShowDcId)).setChecked(BradarConfig.showDcIdInProfile));
                 items.add(UItem.asCheck(ID_SHOW_REG_DATE, getString(R.string.BradarOptShowRegDate)).setChecked(BradarConfig.showRegDateInProfile));
+                items.add(UItem.asButtonCheck(ID_LOCAL_PREMIUM, getString(R.string.BradarOptLocalPremium), getString(R.string.BradarOptLocalPremiumDesc)).setChecked(BradarConfig.localPremium));
                 items.add(UItem.asShadow(getString(R.string.BradarProfileFooter)));
                 break;
         }
     }
 
+    private CharSequence getChatListStyleLabel() {
+        return BradarConfig.chatListStyle == BradarConfig.CHAT_LIST_STYLE_GRAPH
+            ? getString(R.string.BradarChatStyleGraphShort)
+            : getString(R.string.BradarChatStyleList);
+    }
+
     private String getBubbleRadiusLabel() {
         int val = BradarConfig.bubbleRadiusOverride >= 0 ? BradarConfig.bubbleRadiusOverride : SharedConfig.bubbleRadius;
         return val + " dp";
+    }
+
+    private String getVoiceSpeedLabel() {
+        return String.format(java.util.Locale.US, "%.2fx", BradarConfig.defaultVoiceSpeed).replace(".00x", ".0x").replace("50x", "5x");
     }
 
     private CharSequence getDoubleTapLabel() {
@@ -361,6 +408,9 @@ public class BradarCategorySettingsActivity extends BaseFragment {
             case ID_BUBBLE_RADIUS:
                 showBubbleRadiusDialog();
                 break;
+            case ID_CHAT_LIST_STYLE:
+                showChatListStyleDialog();
+                break;
 
             // Avatars
             case ID_HIDE_AVATARS_DIALOGS:
@@ -398,6 +448,9 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 }
                 listView.adapter.update(true);
                 AndroidUtilities.clearTypefaceCache();
+                if (typographyPreviewView != null) {
+                    typographyPreviewView.invalidatePreview();
+                }
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.BradarRestartHint)).show();
                 break;
             case ID_CHAT_FONT_SIZE:
@@ -449,6 +502,35 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 BradarConfig.disableAutoPlayGifs = !BradarConfig.disableAutoPlayGifs;
                 BradarConfig.saveBoolean("disableAutoPlayGifs", BradarConfig.disableAutoPlayGifs);
                 toggleCheck(view, BradarConfig.disableAutoPlayGifs);
+                break;
+            case ID_HIDE_INPUT_GIFT:
+                BradarConfig.hideInputGiftButton = !BradarConfig.hideInputGiftButton;
+                BradarConfig.saveBoolean("hideInputGiftButton", BradarConfig.hideInputGiftButton);
+                toggleCheck(view, BradarConfig.hideInputGiftButton);
+                break;
+            case ID_CONFIRM_LINKS:
+                BradarConfig.confirmExternalLinks = !BradarConfig.confirmExternalLinks;
+                BradarConfig.saveBoolean("confirmExternalLinks", BradarConfig.confirmExternalLinks);
+                toggleCheck(view, BradarConfig.confirmExternalLinks);
+                break;
+            case ID_TRANSLATE_NO_LIMIT:
+                BradarConfig.translateNoLimitUI = !BradarConfig.translateNoLimitUI;
+                BradarConfig.saveBoolean("translateNoLimitUI", BradarConfig.translateNoLimitUI);
+                toggleCheck(view, BradarConfig.translateNoLimitUI);
+                break;
+            case ID_DEFAULT_VOICE_SPEED:
+                showVoiceSpeedDialog();
+                break;
+            case ID_DISABLE_VOICE_AUTOPAUSE:
+                BradarConfig.disableVoiceAutoPauseOnScroll = !BradarConfig.disableVoiceAutoPauseOnScroll;
+                BradarConfig.saveBoolean("disableVoiceAutoPauseOnScroll", BradarConfig.disableVoiceAutoPauseOnScroll);
+                toggleCheck(view, BradarConfig.disableVoiceAutoPauseOnScroll);
+                break;
+            case ID_PHOTO_HQ_DEFAULT:
+                SharedConfig.photoHighQualityDefault = !SharedConfig.photoHighQualityDefault;
+                org.telegram.messenger.MessagesController.getGlobalMainSettings().edit()
+                    .putBoolean("photoHighQualityDefault", SharedConfig.photoHighQualityDefault).apply();
+                toggleCheck(view, SharedConfig.photoHighQualityDefault);
                 break;
             case ID_FORWARD_NO_QUOTE:
                 BradarConfig.forwardWithoutQuote = !BradarConfig.forwardWithoutQuote;
@@ -550,6 +632,22 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                     LaunchActivity.instance.flagSecureReason.invalidate();
                 }
                 break;
+            case ID_GHOST_EXCLUDED:
+                showGhostExcludedDialog();
+                break;
+            case ID_HIDDEN_CHATS:
+                BradarHiddenChatsActivity.openWithAuth(this);
+                break;
+            case ID_SAVE_DELETED_MEDIA:
+                BradarConfig.saveDeletedMedia = !BradarConfig.saveDeletedMedia;
+                BradarConfig.saveBoolean("saveDeletedMedia", BradarConfig.saveDeletedMedia);
+                toggleCheck(view, BradarConfig.saveDeletedMedia);
+                break;
+            case ID_CLEAR_ANTI_DELETE:
+                BradarConfig.clearLocalAntiDeleteCache();
+                listView.adapter.update(true);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.BradarAntiDeleteCleared)).show();
+                break;
 
             // Profile
             case ID_HIDE_PHONE:
@@ -573,7 +671,32 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 BradarConfig.saveBoolean("showRegDateInProfile", BradarConfig.showRegDateInProfile);
                 toggleCheck(view, BradarConfig.showRegDateInProfile);
                 break;
+            case ID_LOCAL_PREMIUM:
+                BradarConfig.localPremium = !BradarConfig.localPremium;
+                BradarConfig.saveBoolean("localPremium", BradarConfig.localPremium);
+                toggleCheck(view, BradarConfig.localPremium);
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.currentUserPremiumStatusChanged);
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload);
+                break;
         }
+    }
+
+    private void showChatListStyleDialog() {
+        if (getParentActivity() == null) return;
+        final CharSequence[] labels = {
+            getString(R.string.BradarChatStyleList),
+            getString(R.string.BradarChatStyleGraph)
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(getString(R.string.BradarChatStyleDialogTitle));
+        builder.setItems(labels, (d, which) -> {
+            BradarConfig.chatListStyle = which;
+            BradarConfig.saveInt("chatListStyle", which);
+            listView.adapter.update(true);
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload);
+        });
+        showDialog(builder.create());
     }
 
     private void showBubbleRadiusDialog() {
@@ -592,6 +715,9 @@ public class BradarCategorySettingsActivity extends BaseFragment {
             BradarConfig.bubbleRadiusOverride = val;
             BradarConfig.saveInt("bubbleRadiusOverride", val);
             SharedConfig.bubbleRadius = val;
+            if (appearancePreviewView != null) {
+                appearancePreviewView.invalidatePreview();
+            }
             listView.adapter.update(true);
         });
         showDialog(builder.create());
@@ -606,6 +732,9 @@ public class BradarCategorySettingsActivity extends BaseFragment {
         builder.setItems(labels, (d, which) -> {
             SharedConfig.fontSize = sizes[which];
             SharedConfig.fontSizeIsDefault = false;
+            if (typographyPreviewView != null) {
+                typographyPreviewView.invalidatePreview();
+            }
             listView.adapter.update(true);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewWallpapper);
         });
@@ -631,9 +760,84 @@ public class BradarCategorySettingsActivity extends BaseFragment {
         showDialog(builder.create());
     }
 
+    private void showVoiceSpeedDialog() {
+        if (getParentActivity() == null) return;
+        final float[] speeds = {1.0f, 1.25f, 1.5f, 2.0f};
+        final CharSequence[] labels = {"1.0x", "1.25x", "1.5x", "2.0x"};
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(getString(R.string.BradarOptDefaultVoiceSpeed));
+        builder.setItems(labels, (d, which) -> {
+            float speed = speeds[which];
+            BradarConfig.defaultVoiceSpeed = speed;
+            BradarConfig.saveFloat("defaultVoiceSpeed", speed);
+            MediaController.getInstance().setPlaybackSpeed(false, speed);
+            listView.adapter.update(true);
+        });
+        showDialog(builder.create());
+    }
+
+    private void showGhostExcludedDialog() {
+        if (getParentActivity() == null) return;
+        java.util.List<Long> excluded = BradarConfig.getGhostExcludedDialogs();
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(getString(R.string.BradarGhostExcludedTitle));
+        if (excluded.isEmpty()) {
+            builder.setMessage(getString(R.string.BradarGhostExcludedEmpty));
+            builder.setPositiveButton(getString(R.string.OK), null);
+            showDialog(builder.create());
+            return;
+        }
+        CharSequence[] items = new CharSequence[excluded.size()];
+        for (int i = 0; i < excluded.size(); i++) {
+            items[i] = BradarHiddenChatsActivity.resolveDialogTitle(currentAccount, excluded.get(i));
+        }
+        builder.setItems(items, (d, which) -> {
+            BradarConfig.toggleGhostExcluded(excluded.get(which));
+            listView.adapter.update(true);
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.BradarGhostExcludedRemoved)).show();
+        });
+        builder.setNeutralButton(getString(R.string.BradarGhostExcludedClear), (d, w) -> {
+            BradarConfig.clearGhostExcluded();
+            listView.adapter.update(true);
+        });
+        builder.setNegativeButton(getString(R.string.Close), null);
+        showDialog(builder.create());
+    }
+
+    private void applyAccentGlobally() {
+        Theme.applyTheme(Theme.getCurrentTheme(), Theme.isCurrentThemeNight());
+        Theme.reloadWallpaper(true);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, true);
+        if (simpleActionBar != null) {
+            simpleActionBar.updateColors();
+        }
+        if (listView != null && listView.adapter != null) {
+            listView.adapter.notifyDataSetChanged();
+        }
+        if (parentLayout != null) {
+            for (BaseFragment frag : parentLayout.getFragmentStack()) {
+                if (frag != null && frag != this && frag.getFragmentView() != null) {
+                    frag.getFragmentView().invalidate();
+                }
+            }
+            parentLayout.rebuildAllFragmentViews(false, false);
+        }
+    }
+
     private void toggleCheck(View view, boolean checked) {
         if (view instanceof TextCheckCell) {
             ((TextCheckCell) view).setChecked(checked);
+        } else if (view instanceof NotificationsCheckCell) {
+            ((NotificationsCheckCell) view).setChecked(checked);
+        }
+        if (appearancePreviewView != null) {
+            appearancePreviewView.invalidatePreview();
+        }
+        if (typographyPreviewView != null) {
+            typographyPreviewView.invalidatePreview();
+        }
+        if (avatarEditorView != null) {
+            avatarEditorView.samplesView.invalidate();
         }
         listView.adapter.update(true);
     }
@@ -733,11 +937,192 @@ public class BradarCategorySettingsActivity extends BaseFragment {
                 for (int i = 0; i < 3; i++) {
                     float left = startX + i * (size + gap);
                     rect.set(left, top, left + size, top + size);
-                    paint.setShader(new LinearGradient(left, top, left + size, top + size, gradients[i][0], gradients[i][1], Shader.TileMode.CLAMP));
+                    int c0 = i == 0 ? BradarConfig.getAccentHighlightColor() : gradients[i][0];
+                    int c1 = i == 0 ? BradarConfig.getAccentSecondaryColor() : gradients[i][1];
+                    paint.setShader(new LinearGradient(left, top, left + size, top + size, c0, c1, Shader.TileMode.CLAMP));
                     canvas.drawRoundRect(rect, radius, radius, paint);
                     canvas.drawText(initials[i], rect.centerX(), rect.centerY() - textOffset, textPaint);
+                    if (i == 0 && !BradarConfig.disableStoriesRing) {
+                        Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                        ringPaint.setStyle(Paint.Style.STROKE);
+                        ringPaint.setStrokeWidth(dp(2.2f));
+                        ringPaint.setColor(BradarConfig.getAccentPrimaryColor());
+                        RectF ringRect = new RectF(left - dp(4), top - dp(4), left + size + dp(4), top + size + dp(4));
+                        canvas.drawRoundRect(ringRect, radius + dp(3), radius + dp(3), ringPaint);
+                    }
                 }
             }
+        }
+    }
+
+    /**
+     * Live chat bubble preview + interactive accent swatch bar for BradarGram Appearance category.
+     */
+    private static final class AppearancePreviewView extends LinearLayout {
+        private final LinearLayout bubble;
+        private final TextView senderView;
+        private final TextView bodyView;
+        private final TextView metaView;
+        private final TextView accentTitleView;
+        private final View[] swatchViews = new View[6];
+        private final TextView[] checkMarks = new TextView[6];
+        private final int[] presets = {
+            BradarConfig.ACCENT_TELEGRAM,
+            BradarConfig.ACCENT_EMERALD,
+            BradarConfig.ACCENT_OCEAN,
+            BradarConfig.ACCENT_AMETHYST,
+            BradarConfig.ACCENT_CORAL,
+            BradarConfig.ACCENT_GOLD
+        };
+        private final int[] swatchColors = {
+            0xFF2AABEE, 0xFF28B885, 0xFF2C9CFF, 0xFF8F6BFF, 0xFFFF6B5A, 0xFFE5A93B
+        };
+        private final int[] labelRes = {
+            R.string.BradarAccentTelegram, R.string.BradarAccentEmerald, R.string.BradarAccentOcean,
+            R.string.BradarAccentAmethyst, R.string.BradarAccentCoral, R.string.BradarAccentGold
+        };
+
+        AppearancePreviewView(@NonNull Context context, Theme.ResourcesProvider resourcesProvider, Runnable onAccentChanged) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(16), dp(14), dp(16), dp(14));
+
+            bubble = new LinearLayout(context);
+            bubble.setOrientation(LinearLayout.VERTICAL);
+            bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+            senderView = new TextView(context);
+            senderView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            senderView.setTypeface(AndroidUtilities.bold());
+            senderView.setText(getString(R.string.BradarPreviewSampleSender));
+            bubble.addView(senderView);
+
+            bodyView = new TextView(context);
+            bodyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+            bodyView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            bodyView.setText(getString(R.string.BradarPreviewSampleMsg));
+            bubble.addView(bodyView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 4));
+
+            metaView = new TextView(context);
+            metaView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            metaView.setGravity(Gravity.RIGHT);
+            bubble.addView(metaView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            addView(bubble, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
+
+            accentTitleView = new TextView(context);
+            accentTitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            accentTitleView.setTypeface(AndroidUtilities.bold());
+            accentTitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            addView(accentTitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int i = 0; i < presets.length; i++) {
+                final int preset = presets[i];
+                FrameLayout holder = new FrameLayout(context);
+                holder.setPadding(dp(4), dp(4), dp(4), dp(4));
+                TextView circle = new TextView(context);
+                circle.setGravity(Gravity.CENTER);
+                circle.setTextColor(0xFFFFFFFF);
+                circle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                circle.setTypeface(AndroidUtilities.bold());
+                swatchViews[i] = circle;
+                checkMarks[i] = circle;
+                holder.addView(circle, LayoutHelper.createFrame(38, 38, Gravity.CENTER));
+                holder.setOnClickListener(v -> {
+                    if (BradarConfig.accentPreset != preset) {
+                        BradarConfig.accentPreset = preset;
+                        BradarConfig.saveInt("accentPreset", preset);
+                        invalidatePreview();
+                        if (onAccentChanged != null) {
+                            onAccentChanged.run();
+                        }
+                    }
+                });
+                row.addView(holder, LayoutHelper.createLinear(0, 48, 1f));
+            }
+            addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            invalidatePreview();
+        }
+
+        void invalidatePreview() {
+            int radius = BradarConfig.bubbleRadiusOverride >= 0 ? BradarConfig.bubbleRadiusOverride : SharedConfig.bubbleRadius;
+            int accent = BradarConfig.getAccentPrimaryColor();
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(radius));
+            bg.setColor(Theme.getColor(Theme.key_chat_outBubble));
+            bg.setStroke(dp(1), Theme.multAlpha(accent, 0.45f));
+            bubble.setBackground(bg);
+            senderView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            metaView.setTextColor(Theme.getColor(Theme.key_chat_outTimeText));
+            String num = BradarConfig.showExactNumbers ? "12 480" : "12.4K";
+            String time = BradarConfig.showTimeWithSeconds ? "20:45:18" : "20:45";
+            metaView.setText(num + " · " + time);
+
+            for (int i = 0; i < presets.length; i++) {
+                boolean selected = BradarConfig.accentPreset == presets[i];
+                GradientDrawable dot = new GradientDrawable();
+                dot.setShape(GradientDrawable.OVAL);
+                dot.setColor(swatchColors[i]);
+                dot.setStroke(dp(selected ? 3 : 1), selected ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText) : 0x33FFFFFF);
+                swatchViews[i].setBackground(dot);
+                checkMarks[i].setText(selected ? "✓" : "");
+                if (selected) {
+                    accentTitleView.setText(getString(R.string.BradarAccentTheme) + ": " + getString(labelRes[i]));
+                }
+            }
+        }
+    }
+
+    /**
+     * Live typography preview for BradarGram Typography category.
+     */
+    private static final class TypographyPreviewView extends FrameLayout {
+        private final TextView titleView;
+        private final TextView messageView;
+        private final TextView timeView;
+
+        TypographyPreviewView(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context);
+            setPadding(dp(16), dp(14), dp(16), dp(14));
+
+            LinearLayout box = new LinearLayout(context);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(14), dp(10), dp(14), dp(10));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(14));
+            bg.setColor(Theme.multAlpha(BradarConfig.getAccentPrimaryColor(), Theme.isCurrentThemeDark() ? 0.18f : 0.10f));
+            box.setBackground(bg);
+
+            titleView = new TextView(context);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            titleView.setTextColor(BradarConfig.getAccentPrimaryColor());
+            titleView.setText(getString(R.string.BradarPreviewSampleSender));
+            box.addView(titleView);
+
+            messageView = new TextView(context);
+            messageView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            messageView.setText(getString(R.string.BradarPreviewSampleMsg));
+            box.addView(messageView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 3, 0, 4));
+
+            timeView = new TextView(context);
+            timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            timeView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider));
+            timeView.setGravity(Gravity.RIGHT);
+            box.addView(timeView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            addView(box, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            invalidatePreview();
+        }
+
+        void invalidatePreview() {
+            titleView.setTypeface(BradarConfig.boldChatTitles ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+            messageView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, SharedConfig.fontSize);
+            messageView.setTypeface(AndroidUtilities.getTypeface("fonts/rmedium.ttf"));
+            timeView.setTypeface(BradarConfig.monospaceTimestamps ? android.graphics.Typeface.MONOSPACE : android.graphics.Typeface.DEFAULT);
+            String edited = BradarConfig.iconEditedLabel ? "✎" : getString(R.string.EditedMessage);
+            timeView.setText(edited + "  " + getString(R.string.BradarPreviewSampleTime));
         }
     }
 }

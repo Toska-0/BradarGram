@@ -1437,6 +1437,16 @@ public class FilterTabsView extends FrameLayout {
         tabs.add(tab);
     }
 
+    public void addTab(int id, int stableId, String text, int iconResId) {
+        addTab(id, stableId, text, false, false, false);
+    }
+
+    public void setFillWidth(boolean fillWidth) {
+    }
+
+    public void setForcedTabIcons(com.exteragram.messenger.TabIconsMode mode) {
+    }
+
     public int getTabsCount() {
         return tabs.size();
     }

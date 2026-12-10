@@ -142,6 +142,14 @@ public class NotificationCenter {
     public static final int startSpoilers = totalEvents++;
     public static final int sendingMessagesChanged = totalEvents++;
     public static final int didUpdateReactions = totalEvents++;
+    public static final int pluginsUpdated = totalEvents++;
+    public static final int pluginSettingsRegistered = totalEvents++;
+    public static final int pluginSettingsUnregistered = totalEvents++;
+    public static final int pluginMenuItemsUpdated = totalEvents++;
+    public static final int pluginsPySdkInfoChanged = totalEvents++;
+    public static final int pluginCatalogUpdated = totalEvents++;
+    public static final int pluginAnalyzerUpdateChanged = totalEvents++;
+    public static final int pluginIsNotResponding = totalEvents++;
     public static final int didUpdateExtendedMedia = totalEvents++;
     public static final int didVerifyMessagesStickers = totalEvents++;
     public static final int scheduledMessagesUpdated = totalEvents++;

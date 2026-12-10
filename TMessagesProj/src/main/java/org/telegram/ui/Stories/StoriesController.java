@@ -1342,7 +1342,7 @@ public class StoriesController {
             if (!profile) {
                 storiesStorage.updateMaxReadId(dialogId, newReadId);
             }
-            if (!org.telegram.messenger.bradargram.BradarConfig.dontReadStories) {
+            if (!org.telegram.messenger.bradargram.BradarConfig.dontReadStories || org.telegram.messenger.bradargram.BradarConfig.isGhostExcluded(dialogId)) {
                 TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.max_id = storyItem.id;

@@ -1510,6 +1510,10 @@ public class ActionBarMenuItem extends FrameLayout {
         return setIsSearchField(value, false);
     }
 
+    public ActionBarMenuItem setOpensMenuOnClick(boolean value) {
+        return this;
+    }
+
     public void setSearchAdditionalButton(View searchAdditionalButton) {
         this.searchAdditionalButton = searchAdditionalButton;
     }

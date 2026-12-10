@@ -5273,6 +5273,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     private boolean suggestButtonVisible;
     private ValueAnimator suggestButtonAppear;
     public void setSuggestionButtonVisible(boolean visible, boolean animated) {
+        if (org.telegram.messenger.bradargram.BradarConfig.hideInputGiftButton && visible) {
+            setSuggestionButtonVisible(false, animated);
+            return;
+        }
         if (suggestButtonVisible == visible && animated) return;
         if (suggestButton == null) {
             if (visible || isLiveComment) {
@@ -8813,6 +8817,13 @@ public class ChatActivityEnterView extends FrameLayout implements
     private void showAiButton(boolean show_) {
         final boolean show = (show_ || richDraftActive) && parentFragment != null && !parentFragment.isSecretChat() && (dictation == null || !dictation.isActive()); // [DICTATION] the styles island replaces it
 
+        if (org.telegram.messenger.bradargram.BradarConfig.hideInputGiftButton) {
+            if (shownAiButton && aiButton != null) {
+                shownAiButton = false;
+                aiButton.setVisibility(View.GONE);
+            }
+            return;
+        }
         if (shownAiButton == show) return;
         if (show) {
             MessagesController.getInstance(currentAccount).getTonesController().load();
@@ -15726,7 +15737,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     userInfo.disallowed_stargifts.disallow_unique_stargifts
                 )
             ) &&
-            parentFragment != null && parentFragment.getChatMode() == 0;
+            parentFragment != null && parentFragment.getChatMode() == 0 && !org.telegram.messenger.bradargram.BradarConfig.hideInputGiftButton;
 
         if (!visible && birthdayHint != null) {
             birthdayHint.hide();

@@ -27,6 +27,14 @@ import java.util.HashSet;
 
 public class RadialProgressView extends View implements Theme.Colorable {
 
+    public static final int STYLE_LEGACY = 0;
+    public static final int STYLE_MATERIAL3_LOADING = 1;
+    public static final int STYLE_MATERIAL3_PROGRESS_INDETERMINATE_FLAT = 2;
+    public static final int STYLE_MATERIAL3_PROGRESS_INDETERMINATE_WAVY = 3;
+
+    public void setStyle(int style) {
+    }
+
     private long lastUpdateTime;
     private float radOffset;
     private float currentCircleLength;

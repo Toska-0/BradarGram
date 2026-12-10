@@ -8,11 +8,14 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -25,9 +28,13 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.bradargram.BradarConfig;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleActionBarMenuItem;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.NotificationsCheckCell;
+import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
@@ -57,9 +64,19 @@ public class BradarGramSettingsActivity extends BaseFragment {
     private static final int ID_EXPORT_IMPORT = 14;
     private static final int ID_RESET_DEFAULTS = 15;
     private static final int ID_CHECK_UPDATES = 16;
+    private static final int ID_QUICK_GHOST = 17;
+    private static final int ID_HIDDEN_CHATS = 18;
+    private static final int ID_UPDATE_CHANNEL = 21;
+    private static final int ID_AUTO_CHECK_UPDATES = 22;
+    private static final int ID_BUG_REPORT = 23;
+    private static final int ID_PLUGINS = 24;
+    private static final int MENU_SEARCH = 1;
+    private static final int ID_SEARCH_CAT_BASE = 200;
 
     private UniversalRecyclerView listView;
     private BradarBannerView bannerView;
+    private String searchQuery = "";
+    private boolean searching = false;
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -81,10 +98,43 @@ public class BradarGramSettingsActivity extends BaseFragment {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
-                    finishFragment();
+                    if (simpleActionBar.isSearchFieldVisible()) {
+                        simpleActionBar.closeSearchField();
+                    } else {
+                        finishFragment();
+                    }
                 }
             }
         });
+        SimpleActionBarMenuItem searchItem = simpleActionBar.createMenu().addItem(MENU_SEARCH, R.drawable.outline_header_search);
+        searchItem.setIsSearchField(true).setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
+            @Override
+            public void onSearchExpand() {
+                searching = true;
+                searchQuery = "";
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            }
+
+            @Override
+            public void onSearchCollapse() {
+                searching = false;
+                searchQuery = "";
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            }
+
+            @Override
+            public void onTextChanged(EditText editText) {
+                searchQuery = editText != null && editText.getText() != null ? editText.getText().toString().trim().toLowerCase() : "";
+                if (listView != null && listView.adapter != null) {
+                    listView.adapter.update(true);
+                }
+            }
+        });
+        simpleActionBar.setSearchFieldHint(getString(R.string.BradarSearchSettingsHint));
 
         bannerView = new BradarBannerView(context);
         bannerView.getCardView().setOnClickListener(v -> showAboutDialog());
@@ -119,8 +169,19 @@ public class BradarGramSettingsActivity extends BaseFragment {
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         BradarConfig.ensureLoaded();
 
+        if (searching && !TextUtils.isEmpty(searchQuery)) {
+            fillSearchResults(items);
+            return;
+        }
+
         // Hero Banner
         items.add(UItem.asCustomShadow(bannerView));
+
+        // Quick status
+        items.add(UItem.asCheck(ID_QUICK_GHOST, getString(R.string.BradarOptGhostMaster)).setChecked(BradarConfig.isGhostModeAllActive()));
+        items.add(UItem.asButton(ID_HIDDEN_CHATS, R.drawable.msg_secret, getString(R.string.BradarHiddenChatsTitle), String.valueOf(BradarConfig.getHiddenDialogs().size())));
+        items.add(UItem.asButton(ID_PLUGINS, R.drawable.msg_plugins, getString(R.string.Plugins), String.valueOf(com.exteragram.messenger.plugins.PluginsController.getInstance().getPlugins().size())));
+        items.add(UItem.asShadow(null));
 
         // Customization section
         items.add(UItem.asHeader(getString(R.string.BradarSectionCustomization)));
@@ -141,9 +202,16 @@ public class BradarGramSettingsActivity extends BaseFragment {
         items.add(UItem.asButton(ID_PROFILE_CUSTOM, R.drawable.msg_openprofile, getString(R.string.BradarCatProfile)));
         items.add(UItem.asShadow(null));
 
-        // Updates section
+        // Updates & Diagnostics section
+        String cachedUpdate = BradarUpdater.getCachedAvailableVersionLabel();
+        String updateBadge = !TextUtils.isEmpty(cachedUpdate)
+            ? LocaleController.formatString(R.string.BradarUpdaterBadgeAvailable, cachedUpdate)
+            : BradarConfig.MOD_VERSION;
         items.add(UItem.asHeader(getString(R.string.BradarSectionUpdates)));
-        items.add(UItem.asButton(ID_CHECK_UPDATES, R.drawable.msg_download, getString(R.string.BradarCheckUpdates), BradarConfig.MOD_VERSION));
+        items.add(UItem.asButton(ID_CHECK_UPDATES, R.drawable.msg_download, getString(R.string.BradarCheckUpdates), updateBadge));
+        items.add(UItem.asButton(ID_UPDATE_CHANNEL, R.drawable.msg_reorder, getString(R.string.BradarUpdaterChannel), getUpdateChannelLabel()));
+        items.add(UItem.asCheck(ID_AUTO_CHECK_UPDATES, getString(R.string.BradarUpdaterAutoCheck)).setChecked(BradarConfig.autoCheckUpdatesOnStart));
+        items.add(UItem.asButton(ID_BUG_REPORT, R.drawable.msg_report, getString(R.string.BradarBugReport)));
         items.add(UItem.asShadow(null));
 
         // Settings Data section
@@ -194,7 +262,147 @@ public class BradarGramSettingsActivity extends BaseFragment {
             case ID_CHECK_UPDATES:
                 BradarUpdater.checkAndDownloadUpdate(this);
                 break;
+
+            case ID_QUICK_GHOST:
+                boolean enable = !BradarConfig.isGhostModeAllActive();
+                BradarConfig.setGhostModeAll(enable);
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(enable);
+                } else if (view instanceof NotificationsCheckCell) {
+                    ((NotificationsCheckCell) view).setChecked(enable);
+                }
+                if (bannerView != null) {
+                    bannerView.updateThemeColors();
+                }
+                listView.adapter.update(true);
+                break;
+
+            case ID_HIDDEN_CHATS:
+                BradarHiddenChatsActivity.openWithAuth(this);
+                break;
+
+            case ID_PLUGINS:
+                presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity());
+                break;
+
+            case ID_UPDATE_CHANNEL:
+                showUpdateChannelDialog();
+                break;
+
+            case ID_AUTO_CHECK_UPDATES:
+                BradarConfig.autoCheckUpdatesOnStart = !BradarConfig.autoCheckUpdatesOnStart;
+                BradarConfig.saveBoolean("autoCheckUpdatesOnStart", BradarConfig.autoCheckUpdatesOnStart);
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(BradarConfig.autoCheckUpdatesOnStart);
+                }
+                listView.adapter.update(true);
+                break;
+
+            case ID_BUG_REPORT:
+                handleBugReport();
+                break;
+
+            default:
+                if (item.id >= ID_SEARCH_CAT_BASE && item.id < ID_SEARCH_CAT_BASE + 20) {
+                    presentFragment(new BradarCategorySettingsActivity(item.id - ID_SEARCH_CAT_BASE));
+                }
+                break;
         }
+    }
+
+    private void fillSearchResults(ArrayList<UItem> items) {
+        String q = searchQuery;
+        addSearchMatch(items, ID_QUICK_GHOST, 0, getString(R.string.BradarOptGhostMaster), getString(R.string.BradarSectionPrivacy), true, BradarConfig.isGhostModeAllActive());
+        addSearchMatch(items, ID_HIDDEN_CHATS, 0, getString(R.string.BradarHiddenChatsTitle), getString(R.string.BradarHeaderSecurity), false, false);
+        addSearchMatch(items, ID_PLUGINS, 0, getString(R.string.Plugins), "плагины plugins python", false, false);
+        addSearchMatch(items, ID_CHECK_UPDATES, 0, getString(R.string.BradarCheckUpdates), BradarConfig.MOD_VERSION, false, false);
+        addSearchMatch(items, ID_UPDATE_CHANNEL, 0, getString(R.string.BradarUpdaterChannel), getUpdateChannelLabel(), false, false);
+        addSearchMatch(items, ID_BUG_REPORT, 0, getString(R.string.BradarBugReport), "GitHub Issues", false, false);
+        addSearchMatch(items, ID_EXPORT_IMPORT, 0, getString(R.string.BradarDataExportImport), getString(R.string.BradarSectionSettingsData), false, false);
+
+        final int[] cats = {
+            BradarCategorySettingsActivity.CATEGORY_APPEARANCE,
+            BradarCategorySettingsActivity.CATEGORY_AVATARS,
+            BradarCategorySettingsActivity.CATEGORY_TYPOGRAPHY,
+            BradarCategorySettingsActivity.CATEGORY_CHATS,
+            BradarCategorySettingsActivity.CATEGORY_NAVIGATION,
+            BradarCategorySettingsActivity.CATEGORY_PRIVACY,
+            BradarCategorySettingsActivity.CATEGORY_PROFILE
+        };
+        final int[] catTitles = {
+            R.string.BradarCatAppearance, R.string.BradarCatAvatars, R.string.BradarCatTypography,
+            R.string.BradarCatChats, R.string.BradarCatNavigation, R.string.BradarCatPrivacy, R.string.BradarCatProfile
+        };
+        final String[] keywords = {
+            "акцент цвет тема истории реклама блюр размытие скругление числа секунды компактный граф графы стиль чатов экспериментальная",
+            "аватарки радиус круг квадрат кольцо историй",
+            "шрифт размер заголовки моноширинный правка эмодзи",
+            "двойной тап панель ввода подарки клавиатура канал датчик приближения пауза скорость голосовые фото hd пересылка ссылки перевод id стикеры звонки",
+            "вкладки все чаты архив счетчики выход",
+            "призрак не читать печатает истории голосовые оффлайн исключения анти-удаление история правок скриншоты скрытые чаты pin",
+            "телефон id дата центр регистрация профиль премиум premium"
+        };
+        for (int i = 0; i < cats.length; i++) {
+            String title = getString(catTitles[i]);
+            if (title.toLowerCase().contains(q) || keywords[i].contains(q)) {
+                items.add(UItem.asButton(ID_SEARCH_CAT_BASE + cats[i], R.drawable.msg_settings_old, title, getString(R.string.BradarSettingsTitle)));
+            }
+        }
+        if (items.isEmpty()) {
+            items.add(UItem.asShadow(getString(R.string.BradarSearchNoResults)));
+        }
+    }
+
+    private void addSearchMatch(ArrayList<UItem> items, int id, int icon, String title, String sub, boolean isCheck, boolean checked) {
+        String q = searchQuery;
+        if (title.toLowerCase().contains(q) || (sub != null && sub.toLowerCase().contains(q))) {
+            if (isCheck) {
+                items.add(UItem.asCheck(id, title).setChecked(checked));
+            } else {
+                items.add(UItem.asButton(id, icon, title, sub));
+            }
+        }
+    }
+
+    private String getUpdateChannelLabel() {
+        return BradarConfig.updateChannel == BradarConfig.UPDATE_CHANNEL_STABLE
+            ? getString(R.string.BradarUpdaterChannelStable)
+            : getString(R.string.BradarUpdaterChannelBeta);
+    }
+
+    private void showUpdateChannelDialog() {
+        if (getParentActivity() == null) return;
+        final CharSequence[] labels = {
+            getString(R.string.BradarUpdaterChannelBeta),
+            getString(R.string.BradarUpdaterChannelStable)
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(getString(R.string.BradarUpdaterChannel));
+        builder.setItems(labels, (d, which) -> {
+            BradarConfig.updateChannel = which;
+            BradarConfig.saveInt("updateChannel", which);
+            listView.adapter.update(true);
+        });
+        showDialog(builder.create());
+    }
+
+    private void handleBugReport() {
+        if (getParentActivity() == null) return;
+        String report = BradarConfig.buildBugReport();
+        AndroidUtilities.addToClipboard(report);
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.copy, getString(R.string.BradarBugReportCopied)).show();
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        builder.setTitle(getString(R.string.BradarBugReport));
+        builder.setMessage(getString(R.string.BradarBugReportDialogMsg));
+        builder.setPositiveButton(getString(R.string.BradarOpenGithubIssues), (d, w) -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + BradarConfig.GITHUB_REPO + "/issues/new"));
+                getParentActivity().startActivity(intent);
+            } catch (Exception ignored) {
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Close), null);
+        showDialog(builder.create());
     }
 
     private void showAboutDialog() {

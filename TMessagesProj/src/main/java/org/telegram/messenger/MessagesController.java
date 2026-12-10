@@ -9,6 +9,7 @@
 package org.telegram.messenger;
 
 import org.telegram.messenger.simbinding.SimBindController;
+import com.exteragram.messenger.plugins.PluginsController;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 import static org.telegram.messenger.NotificationsController.TYPE_CHANNEL;
@@ -197,6 +198,9 @@ public class MessagesController extends BaseController implements NotificationCe
     public SavedMessagesController savedMessagesController;
     public UnconfirmedAuthController unconfirmedAuthController;
     private boolean hasArchivedChats;
+    public boolean hasArchivedChatsActual() {
+        return hasArchivedChats;
+    }
     private boolean hasStories;
     private ChannelBoostsController channelBoostsControler;
 
@@ -9519,7 +9523,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public boolean sendTyping(long dialogId, long threadMsgId, int action, String emojicon, int classGuid) {
-        if (org.telegram.messenger.bradargram.BradarConfig.dontSendTyping && action != 2) {
+        if (org.telegram.messenger.bradargram.BradarConfig.dontSendTyping && action != 2 && !org.telegram.messenger.bradargram.BradarConfig.isGhostExcluded(dialogId)) {
             return false;
         }
         if (action < 0 || action >= sendingTypings.length || dialogId == 0) {
@@ -12565,7 +12569,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void markMessageContentAsRead(MessageObject messageObject) {
-        if (org.telegram.messenger.bradargram.BradarConfig.dontReadVoiceMessages || org.telegram.messenger.bradargram.BradarConfig.dontSendReadMessages) {
+        if ((org.telegram.messenger.bradargram.BradarConfig.dontReadVoiceMessages || org.telegram.messenger.bradargram.BradarConfig.dontSendReadMessages) && (messageObject == null || !org.telegram.messenger.bradargram.BradarConfig.isGhostExcluded(messageObject.getDialogId()))) {
             return;
         }
         if (messageObject.scheduled) {
@@ -12731,7 +12735,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void completeReadTask(ReadTask task) {
-        if (org.telegram.messenger.bradargram.BradarConfig.dontSendReadMessages) {
+        if (org.telegram.messenger.bradargram.BradarConfig.dontSendReadMessages && (task == null || !org.telegram.messenger.bradargram.BradarConfig.isGhostExcluded(task.dialogId))) {
             return;
         }
         if (task.replyId != 0 && task.monoForumPeerId == 0) {
@@ -16069,7 +16073,15 @@ public class MessagesController extends BaseController implements NotificationCe
 
     // must be run from Utilities.stageQueue
     public void processUpdates(final TLRPC.Updates updates, boolean fromQueue) {
-        if (updates instanceof TLRPC.TL_updates || updates instanceof TLRPC.TL_updatesCombined) {
+        final TLRPC.Updates modifiedUpdates = PluginsController.getInstance().executeUpdatesHook(
+                updates.getClass().getSimpleName(),
+                currentAccount,
+                updates
+        );
+        if (modifiedUpdates == null) {
+            return;
+        }
+        if (modifiedUpdates instanceof TLRPC.TL_updates || modifiedUpdates instanceof TLRPC.TL_updatesCombined) {
             boolean hasMessageIdUpdates = false;
             for (int i = 0; i < updates.updates.size(); i++) {
                 TLRPC.Update update = updates.updates.get(i);
@@ -16710,6 +16722,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
         for (int c = 0, size3 = updates.size(); c < size3; c++) {
             TLRPC.Update baseUpdate = updates.get(c);
+            baseUpdate = PluginsController.getInstance().executeUpdateHook(baseUpdate.getClass().getSimpleName(), currentAccount, baseUpdate);
+            if (baseUpdate == null) {
+                continue;
+            }
             if (BuildVars.LOGS_ENABLED && baseUpdate != null) {
                 FileLog.d("process update " + baseUpdate.getClass().getSimpleName());
             }
@@ -19402,7 +19418,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             org.telegram.messenger.bradargram.BradarConfig.markMessagesDeletedLocally(currentAccount, dialogId, arrayList);
                         }
                     }
-                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT);
+                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_CHAT | UPDATE_MASK_NAME);
                     getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
                 } else {
                     for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {

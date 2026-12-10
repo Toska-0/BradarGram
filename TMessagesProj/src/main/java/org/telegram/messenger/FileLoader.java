@@ -1341,6 +1341,10 @@ public class FileLoader extends BaseController {
         return getPathToAttach(attach, null, ext, forceCache, useFileDatabaseQueue);
     }
 
+    public File getPathToAttachForAccount(TLRPC.Document document) {
+        return getPathToAttach(document, null, null, false, true);
+    }
+
     /**
      * Return real file name. Used before file.exist()
      */

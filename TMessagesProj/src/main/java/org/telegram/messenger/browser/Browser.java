@@ -69,6 +69,18 @@ public class Browser {
     private static CustomTabsServiceConnection customTabsServiceConnection;
     private static String customTabsPackageToBind;
     private static WeakReference<Activity> currentCustomTabsActivity;
+    private static volatile String confirmedExternalUrl;
+
+    private static boolean consumeConfirmedExternalUrl(Uri uri) {
+        if (uri == null || confirmedExternalUrl == null) {
+            return false;
+        }
+        if (confirmedExternalUrl.equals(uri.toString())) {
+            confirmedExternalUrl = null;
+            return true;
+        }
+        return false;
+    }
 
     private static CustomTabsSession getCurrentSession() {
         return customTabsCurrentSession == null ? null : customTabsCurrentSession.get();
@@ -374,6 +386,30 @@ public class Browser {
         final int currentAccount = UserConfig.selectedAccount;
         boolean[] forceBrowser = new boolean[]{false};
         boolean internalUri = isInternalUri(uri, forceBrowser);
+        if (!internalUri && org.telegram.messenger.bradargram.BradarConfig.confirmExternalLinks && context instanceof Activity && !consumeConfirmedExternalUrl(uri)) {
+            final Uri targetUri = uri;
+            final boolean finalAllowCustom = _allowCustom;
+            final boolean finalTryTelegraph = tryTelegraph;
+            final boolean finalForceNotInternal = forceNotInternalForApps;
+            final Progress finalInCaseLoading = inCaseLoading;
+            final String finalBrowser = browser;
+            final boolean finalAllowIntent = allowIntent;
+            final boolean finalAllowInApp = allowInAppBrowser;
+            final boolean finalForceRequest = forceRequest;
+            final boolean finalKeepTokens = keepWebAuthTokens;
+            final String host = targetUri.getHost() != null ? targetUri.getHost() : targetUri.toString();
+            AlertDialog.Builder confirmBuilder = new AlertDialog.Builder(context);
+            confirmBuilder.setTitle(LocaleController.getString(R.string.BradarConfirmLinkTitle));
+            confirmBuilder.setMessage(host + "\n\n" + targetUri.toString());
+            confirmBuilder.setPositiveButton(LocaleController.getString(R.string.BradarConfirmLinkOpen), (d, w) -> {
+                confirmedExternalUrl = targetUri.toString();
+                openUrl(context, targetUri, finalAllowCustom, finalTryTelegraph, finalForceNotInternal, finalInCaseLoading, finalBrowser, finalAllowIntent, finalAllowInApp, finalForceRequest, finalKeepTokens);
+            });
+            confirmBuilder.setNeutralButton(LocaleController.getString(R.string.Copy), (d, w) -> AndroidUtilities.addToClipboard(targetUri.toString()));
+            confirmBuilder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+            confirmBuilder.show();
+            return;
+        }
         String browserPackage = getBrowserPackageName(browser);
         if (browserPackage != null) {
             tryTelegraph = false;

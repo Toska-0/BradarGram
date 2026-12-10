@@ -134,6 +134,12 @@ import androidx.viewpager.widget.ViewPager;
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
+import com.exteragram.messenger.plugins.PluginsConstants;
+import com.exteragram.messenger.plugins.PluginsController;
+import com.exteragram.messenger.plugins.ui.PluginsActivity;
+import com.exteragram.messenger.plugins.ui.components.PluginsMenuWrapper;
+import com.exteragram.messenger.plugins.utils.MenuContextBuilder;
+import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.AuthTokensHelper;
 import org.telegram.messenger.BillingController;
@@ -468,6 +474,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuItem videoCallItem;
     private ActionBarMenuItem editItem;
     private ActionBarMenuItem otherItem;
+    private ActionBarMenuSubItem pluginsMenuItem;
+    private PluginsMenuWrapper pluginsMenuWrapper;
+    private MenuContextBuilder profileMenuContextData;
     private ActionBarMenuItem searchItem;
     private ActionBarMenuSubItem editColorItem;
     private ActionBarMenuSubItem linkItem;
@@ -2672,6 +2681,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         getNotificationCenter().addWeakObserver(this, NotificationCenter.profileMusicUpdated);
         getNotificationCenter().addWeakObserver(this, NotificationCenter.updatedChatRanks);
         NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().addWeakObserver(this, NotificationCenter.pluginMenuItemsUpdated);
         updateRowsIds();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
@@ -2821,6 +2831,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         getNotificationCenter().removeObserver(this, NotificationCenter.profileMusicUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.updatedChatRanks);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.pluginMenuItemsUpdated);
         if (avatarsViewPager != null) {
             avatarsViewPager.onDestroy();
         }
@@ -10202,6 +10213,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         } else if (id == NotificationCenter.reloadInterface) {
             updateListAnimated(false);
+        } else if (id == NotificationCenter.pluginMenuItemsUpdated) {
+            if (profileMenuContextData != null && pluginsMenuWrapper != null && pluginsMenuItem != null) {
+                var pluginsMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU, profileMenuContextData.build());
+                if (!pluginsMenuItems.isEmpty()) {
+                    pluginsMenuWrapper.rebuildMenu(pluginsMenuItems);
+                    pluginsMenuItem.setVisibility(View.VISIBLE);
+                } else {
+                    pluginsMenuItem.setVisibility(View.GONE);
+                }
+            }
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             final int prevRow1 = passwordSuggestionRow;
             final int prevRow2 = phoneSuggestionRow;
@@ -13348,6 +13369,33 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         autoDeleteItem = otherItem.addSwipeBackItem(0, autoDeleteItemDrawable, LocaleController.getString(R.string.AutoDeletePopupTitle), autoDeletePopupWrapper.windowLayout);
         otherItem.addColoredGap();
         updateAutoDeleteItem();
+        profileMenuContextData = MenuContextBuilder.create()
+                .withAccount(currentAccount)
+                .withChat(currentChat)
+                .withUser(userId != 0 ? getMessagesController().getUser(userId) : null)
+                .withDialogId(dialogId)
+                .withChatFull(chatInfo)
+                .withUserFull(userInfo)
+                .withBotInfo(botInfo);
+        var pluginsMenuItems = PluginsController.getInstance().getMenuItemsForLocation(PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU, profileMenuContextData);
+        if (!pluginsMenuItems.isEmpty() && otherItem != null) {
+            otherItem.addColoredGap();
+            pluginsMenuWrapper = new PluginsMenuWrapper(otherItem.getPopupLayout().getSwipeBack(), pluginsMenuItems, PluginsConstants.MenuItemTypes.PROFILE_ACTION_MENU, profileMenuContextData.build(), resourcesProvider) {
+                @Override
+                public void closeMenu() {
+                    otherItem.toggleSubMenu();
+                }
+            };
+            pluginsMenuItem = otherItem.addSwipeBackItem(R.drawable.msg_plugins, null, LocaleController.getString(R.string.Plugins), pluginsMenuWrapper.getSwipeBack());
+            pluginsMenuItem.setOnClickListener(view -> pluginsMenuItem.openSwipeBack());
+            pluginsMenuItem.setOnLongClickListener(view -> {
+                if (otherItem != null) {
+                    otherItem.closeSubMenu();
+                }
+                presentFragment(new PluginsActivity());
+                return true;
+            });
+        }
     }
 
     @Override
