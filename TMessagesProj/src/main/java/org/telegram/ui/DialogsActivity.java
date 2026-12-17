@@ -294,6 +294,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public static final int MAIN_TABS_HEIGHT = 56;
     public static final int MAIN_TABS_MARGIN = 8;
     public static final int MAIN_TABS_HEIGHT_WITH_MARGINS = MAIN_TABS_HEIGHT + MAIN_TABS_MARGIN * 2;
+    public static final int MAIN_TABS_CLASSIC_TOP_EXTRA = 7;
+
+    public static int getMainTabsHeightDp() {
+        return org.telegram.messenger.bradargram.BradarConfig.isClassicNavBar()
+            ? (MAIN_TABS_HEIGHT + MAIN_TABS_CLASSIC_TOP_EXTRA)
+            : MAIN_TABS_HEIGHT_WITH_MARGINS;
+    }
+
+    public static int getMainTabsFabOffsetDp() {
+        return MAIN_TABS_HEIGHT + (org.telegram.messenger.bradargram.BradarConfig.isClassicNavBar() ? MAIN_TABS_CLASSIC_TOP_EXTRA : MAIN_TABS_MARGIN);
+    }
     public static final int FILTER_TABS_HEIGHT = 36;
     public static final int SEARCH_TABS_HEIGHT = 36 + 7 + 7;
     public static final int SEARCH_FIELD_HEIGHT = 48;
@@ -384,7 +395,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         private RecyclerListView animationSupportListView;
         private DialogsAdapter animationSupportDialogsAdapter;
-        private org.telegram.ui.bradargram.ChatGraphView chatGraphView;
 
         public ViewPage(Context context) {
             super(context);
@@ -470,9 +480,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 lp.bottomMargin = 0;
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-            if (chatGraphView != null && chatGraphView.getVisibility() == View.VISIBLE) {
-                chatGraphView.setContentPadding(listView.topPadding, calculateListViewPaddingBottom());
-            }
         }
 
         public void updateList(boolean animated) {
@@ -2078,6 +2085,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             t -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
             additionalPadding -= dp(5 * Math.max(filterTabsVisibility, topPanelsVisibility));
+            t += miniPlayerTopPadding;
 
             final int b = calculateListViewPaddingBottom();
             if (t != topPadding || b != getPaddingBottom()) {
@@ -2844,7 +2852,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             .add(NotificationCenter.onDatabaseMigration)
             .add(NotificationCenter.onDatabaseOpened)
             .add(NotificationCenter.chatInfoDidLoad)
-            .add(NotificationCenter.commonChatsLoaded)
             .add(NotificationCenter.didClearDatabase)
             .add(NotificationCenter.onDatabaseReset)
             .add(NotificationCenter.storiesUpdated)
@@ -2890,8 +2897,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         BirthdayController.getInstance(currentAccount).check();
-        additionNavigationBarHeight = hasMainTabs ? dp(MAIN_TABS_HEIGHT_WITH_MARGINS) : 0;
-        additionFloatingButtonOffset = hasMainTabs ? dp(DialogsActivity.MAIN_TABS_HEIGHT + DialogsActivity.MAIN_TABS_MARGIN) : 0;
+        additionNavigationBarHeight = hasMainTabs ? dp(getMainTabsHeightDp()) : 0;
+        additionFloatingButtonOffset = hasMainTabs ? dp(getMainTabsFabOffsetDp()) : 0;
 
         return true;
     }
@@ -4346,7 +4353,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.listView.setLayoutManager(viewPage.layoutManager);
             viewPage.listView.setVerticalScrollbarPosition(LocaleController.isRTL ? RecyclerListView.SCROLLBAR_POSITION_LEFT : RecyclerListView.SCROLLBAR_POSITION_RIGHT);
             viewPage.addView(viewPage.listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            syncViewPageGraphState(viewPage, true);
             viewPage.listView.setOnItemClickListener((view, position, x, y) -> {
                 if (view instanceof GraySectionCell)
                     return;
@@ -4446,6 +4452,71 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             viewPage.itemTouchhelper = new ItemTouchHelper(viewPage.swipeController);
             viewPage.itemTouchhelper.attachToRecyclerView(viewPage.listView);
 
+            final long[] bradarEnterStartMs = {0L};
+            final long[] bradarLastScrollMs = {0L};
+            final int[] bradarEnterIndex = {0};
+            final int[] bradarLastDy = {0};
+            final boolean[] bradarHasScrolled = {false};
+            viewPage.listView.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
+                @Override
+                public void onChildViewAttachedToWindow(View view) {
+                    if (!(view instanceof DialogCell)) return;
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (!bradarHasScrolled[0] && bradarEnterStartMs[0] == 0L) {
+                        bradarEnterStartMs[0] = now;
+                    }
+                    boolean isEnter = !bradarHasScrolled[0] && (now - bradarEnterStartMs[0]) < 2500L;
+                    boolean isScroll = bradarHasScrolled[0] && (now - bradarLastScrollMs[0]) < 600L;
+                    boolean shouldAnimate = (isEnter && org.telegram.messenger.bradargram.BradarConfig.chatListEnterAnim)
+                            || (isScroll && org.telegram.messenger.bradargram.BradarConfig.chatListScrollAnim);
+                    if (!shouldAnimate) return;
+                    long delay = isEnter ? (160L + Math.min(bradarEnterIndex[0]++, 12) * 45L) : 0L;
+                    long duration = isEnter ? 460L : 340L;
+                    float sign = isEnter ? 1f : (bradarLastDy[0] >= 0 ? 1f : -1f);
+                    int style = org.telegram.messenger.bradargram.BradarConfig.chatListAnimStyle;
+                    view.animate().cancel();
+                    view.setAlpha(0f);
+                    if (style == 1) {
+                        view.setPivotX(view.getWidth() > 0 ? view.getWidth() * 0.5f : dp(180));
+                        view.setPivotY(view.getHeight() > 0 ? view.getHeight() * 0.5f : dp(36));
+                        view.setScaleX(0.82f);
+                        view.setScaleY(0.82f);
+                        view.setTranslationY(dp(20) * sign);
+                        view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                                .setDuration(duration).setStartDelay(delay)
+                                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    } else if (style == 2) {
+                        view.setPivotX(0f);
+                        view.setPivotY(view.getHeight() > 0 ? view.getHeight() * 0.5f : dp(36));
+                        view.setScaleX(0.80f);
+                        view.setScaleY(0.96f);
+                        view.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                                .setDuration(duration).setStartDelay(delay)
+                                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    } else {
+                        view.setPivotX(view.getWidth() > 0 ? view.getWidth() * 0.5f : dp(180));
+                        view.setPivotY(view.getHeight() > 0 ? view.getHeight() * 0.5f : dp(36));
+                        view.setTranslationY(dp(56) * sign);
+                        view.setScaleX(0.95f);
+                        view.setScaleY(0.95f);
+                        view.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                                .setDuration(duration).setStartDelay(delay)
+                                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+                    }
+                }
+
+                @Override
+                public void onChildViewDetachedFromWindow(View view) {
+                    if (view instanceof DialogCell) {
+                        view.animate().cancel();
+                        view.setAlpha(1f);
+                        view.setTranslationY(0f);
+                        view.setScaleX(1f);
+                        view.setScaleY(1f);
+                    }
+                }
+            });
+
             viewPage.listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
 
                 private boolean wasManualScroll;
@@ -4485,6 +4556,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                    if (dy != 0) {
+                        bradarLastDy[0] = dy;
+                        bradarHasScrolled[0] = true;
+                        bradarLastScrollMs[0] = android.os.SystemClock.uptimeMillis();
+                    }
                     viewPage.dialogsItemAnimator.onListScroll(-dy);
                     int firstVisiblePosition = -1;
                     int lastVisiblePosition = -1;
@@ -6824,81 +6900,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         viewPages[a].dialogsAdapter.setDialogsType(viewPages[a].dialogsType);
         viewPages[a].layoutManager.scrollToPositionWithOffset(viewPages[a].dialogsType == DIALOGS_TYPE_DEFAULT && hasHiddenArchive() && viewPages[a].archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN ? 1 : 0, (int) scrollYOffset);
         checkListLoad(viewPages[a]);
-        syncViewPageGraphState(viewPages[a], true);
-    }
-
-    private boolean isGraphStyleActive() {
-        return org.telegram.messenger.bradargram.BradarConfig.chatListStyle == org.telegram.messenger.bradargram.BradarConfig.CHAT_LIST_STYLE_GRAPH
-            && !onlySelect
-            && communityId == 0
-            && (initialDialogsType == DIALOGS_TYPE_DEFAULT || initialDialogsType == 7 || initialDialogsType == 8);
-    }
-
-    private void syncViewPageGraphState(ViewPage viewPage, boolean updateData) {
-        if (viewPage == null || getContext() == null) {
-            return;
-        }
-        boolean graph = isGraphStyleActive() && !searching;
-        if (graph) {
-            if (viewPage.chatGraphView == null) {
-                viewPage.chatGraphView = new org.telegram.ui.bradargram.ChatGraphView(getContext(), currentAccount, classGuid, resourceProvider);
-                viewPage.chatGraphView.setDelegate(new org.telegram.ui.bradargram.ChatGraphView.Delegate() {
-                    @Override
-                    public void onNodeClick(long dialogId) {
-                        openChatFromGraph(viewPage, dialogId);
-                    }
-
-                    @Override
-                    public void onNodeLongClick(long dialogId) {
-                        if (DialogObject.isEncryptedDialog(dialogId)) {
-                            showOrUpdateActionMode(dialogId, null);
-                        } else if (!showChatPreviewByDialog(dialogId)) {
-                            showOrUpdateActionMode(dialogId, null);
-                        }
-                    }
-                });
-                viewPage.addView(viewPage.chatGraphView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            }
-            viewPage.listView.setVisibility(View.INVISIBLE);
-            viewPage.chatGraphView.setVisibility(View.VISIBLE);
-            viewPage.chatGraphView.setContentPadding(viewPage.listView.topPadding, calculateListViewPaddingBottom());
-            viewPage.chatGraphView.updateThemeColors();
-            if (updateData) {
-                viewPage.chatGraphView.setDialogs(getDialogsArray(currentAccount, viewPage.dialogsType, folderId, false));
-            }
-        } else {
-            if (viewPage.chatGraphView != null) {
-                viewPage.chatGraphView.setVisibility(View.GONE);
-            }
-            if (!searching) {
-                viewPage.listView.setVisibility(View.VISIBLE);
-            }
-        }
-    }
-
-    private void openChatFromGraph(ViewPage viewPage, long dialogId) {
-        if (viewPage != null && viewPage.dialogsAdapter != null) {
-            int count = viewPage.dialogsAdapter.getItemCount();
-            for (int i = 0; i < count; i++) {
-                Object item = viewPage.dialogsAdapter.getItem(i);
-                if (item instanceof TLRPC.Dialog && ((TLRPC.Dialog) item).id == dialogId) {
-                    onItemClick(null, i, viewPage.dialogsAdapter, 0, 0);
-                    return;
-                }
-            }
-        }
-        Bundle args = new Bundle();
-        if (DialogObject.isEncryptedDialog(dialogId)) {
-            args.putInt("enc_id", DialogObject.getEncryptedChatId(dialogId));
-        } else if (DialogObject.isUserDialog(dialogId)) {
-            args.putLong("user_id", dialogId);
-        } else {
-            args.putLong("chat_id", -dialogId);
-        }
-        args.putInt("dialog_folder_id", folderId);
-        if (getMessagesController().checkCanOpenChat(args, this)) {
-            presentFragment(new ChatActivity(args));
-        }
     }
 
     private boolean scrollBarVisible = true;
@@ -7152,7 +7153,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (viewPages != null) {
             for (int a = 0; a < viewPages.length; a++) {
                 viewPages[a].dialogsAdapter.notifyDataSetChanged();
-                syncViewPageGraphState(viewPages[a], true);
             }
         }
         if (resortAfterTopicsPending) {
@@ -7336,6 +7336,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         updateStoriesVisibility(false);
         checkSuggestClearDatabase();
         checkUi_mainTabsVisible();
+        final int targetNavHeight = hasMainTabs ? dp(getMainTabsHeightDp()) : 0;
+        final int targetFabOffset = hasMainTabs ? dp(getMainTabsFabOffsetDp()) : 0;
+        if (additionNavigationBarHeight != targetNavHeight || additionFloatingButtonOffset != targetFabOffset) {
+            additionNavigationBarHeight = targetNavHeight;
+            additionFloatingButtonOffset = targetFabOffset;
+            updateFloatingButtonOffset();
+            checkInsets();
+            if (fragmentView != null) {
+                fragmentView.requestLayout();
+            }
+        }
         if (filterTabsView != null && viewPages[0] != null && viewPages[0].dialogsAdapter != null) {
             int dialogsType = viewPages[0].dialogsAdapter.getDialogsType();
             if (dialogsType == DIALOGS_TYPE_FOLDER1 || dialogsType == DIALOGS_TYPE_FOLDER2) {
@@ -7690,7 +7701,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 viewPages[0].listView.setVisibility(View.VISIBLE);
                 viewPages[0].setVisibility(View.VISIBLE);
-                syncViewPageGraphState(viewPages[0], false);
             }
 
             setDialogsListFrozen(true);
@@ -8611,26 +8621,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     public boolean showChatPreview(DialogCell cell) {
+        final boolean isCommunityCell = cell.isDialogCommunity();
         if (cell.isDialogFolder()) {
             if (cell.getCurrentDialogFolderId() == 1) {
                 onArchiveLongPress(cell);
             }
             return false;
         }
-        return showChatPreviewInternal(cell.getDialogId(), cell.getMessageId(), cell.isDialogCommunity(), cell.getHasUnread());
-    }
-
-    private boolean showChatPreviewByDialog(long dialogId) {
-        TLRPC.Chat chat = dialogId < 0 ? getMessagesController().getChat(-dialogId) : null;
-        boolean isCommunity = ChatObject.isCommunity(chat);
-        TLRPC.Dialog d = getMessagesController().dialogs_dict.get(dialogId);
-        boolean hasUnread = d != null && (d.unread_count > 0 || d.unread_mark);
-        int msgId = d != null ? d.top_message : 0;
-        return showChatPreviewInternal(dialogId, msgId, isCommunity, hasUnread);
-    }
-
-    private boolean showChatPreviewInternal(long dialogId, int message_id, boolean isCommunityCell, boolean hasUnread) {
+        long dialogId = cell.getDialogId();
         Bundle args = new Bundle();
+        int message_id = cell.getMessageId();
         if (DialogObject.isEncryptedDialog(dialogId)) {
             return false;
         } else {
@@ -8796,14 +8796,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (!isCommunityCell) {
             ActionBarMenuSubItem markAsUnreadItem = new ActionBarMenuSubItem(getParentActivity(), !hasFolders, false);
-            if (hasUnread) {
+            if (cell.getHasUnread()) {
                 markAsUnreadItem.setTextAndIcon(LocaleController.getString(R.string.MarkAsRead), R.drawable.msg_markread);
             } else {
                 markAsUnreadItem.setTextAndIcon(LocaleController.getString(R.string.MarkAsUnread), R.drawable.msg_markunread);
             }
             markAsUnreadItem.setMinimumWidth(160);
             markAsUnreadItem.setOnClickListener(e -> {
-                if (hasUnread) {
+                if (cell.getHasUnread()) {
                     markAsRead(dialogId);
                 } else {
                     markAsUnread(dialogId);
@@ -9019,8 +9019,59 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private float miniPlayerInset;
+    private int miniPlayerPadding;
+    private int miniPlayerTopPadding;
+
+    @Override
+    public void setMiniPlayerTopPadding(int padding) {
+        if (miniPlayerTopPadding == padding) {
+            return;
+        }
+        miniPlayerTopPadding = padding;
+        if (viewPages != null) {
+            for (int i = 0; i < viewPages.length; i++) {
+                if (viewPages[i] != null) {
+                    viewPages[i].listView.requestLayout();
+                }
+            }
+        }
+    }
+
+    @Override
+    public float getMiniPlayerTopAnchor() {
+        if (viewPages == null || viewPages[0] == null) {
+            return -1;
+        }
+        return viewPages[0].listView.topPadding - miniPlayerTopPadding + scrollYOffset + storiesOverscroll + viewPages[0].getTranslationY();
+    }
+
+    @Override
+    public float getMiniPlayerTopVisibility() {
+        float visibility = 1f - Utilities.clamp01(searchAnimationProgress);
+        if (rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
+            visibility *= 1f - Utilities.clamp01(rightSlidingDialogContainer.openedProgress);
+        }
+        if (blurredView != null && blurredView.getVisibility() == View.VISIBLE && blurredView.getBackground() != null) {
+            visibility *= 1f - Utilities.clamp01(blurredView.getAlpha());
+        }
+        return visibility;
+    }
+
+    @Override
+    public void setMiniPlayerInset(float inset, int padding) {
+        if (miniPlayerInset != inset) {
+            miniPlayerInset = inset;
+            updateFloatingButtonOffset();
+        }
+        if (miniPlayerPadding != padding) {
+            miniPlayerPadding = padding;
+            checkUi_chatListViewPaddingsBottom();
+        }
+    }
+
     private void updateFloatingButtonOffset() {
-        final float top = -navigationBarHeight - additionFloatingButtonOffset - additionalFloatingTranslation;
+        final float top = -navigationBarHeight - additionFloatingButtonOffset - Math.max(additionalFloatingTranslation, miniPlayerInset);
         final float baseTranslationY = top
             - floatingButtonPanOffset;
 
@@ -10816,7 +10867,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             FileLog.e(e);
         }
         checkListLoad(viewPage);
-        syncViewPageGraphState(viewPage, true);
     }
 
     public void setPanTranslationOffset(float y) {
@@ -10872,21 +10922,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     for (int a = 0; a < viewPages.length; a++) {
                         final ViewPage viewPage = viewPages[a];
                         reloadViewPageDialogs(viewPage, false);
-                    }
-                }
-            }
-            if (isGraphStyleActive() && viewPages != null) {
-                for (ViewPage page : viewPages) {
-                    if (page != null && page.chatGraphView != null && page.getVisibility() == View.VISIBLE) {
-                        page.chatGraphView.onRelationsUpdated(getDialogsArray(currentAccount, page.dialogsType, folderId, false));
-                    }
-                }
-            }
-        } else if (id == NotificationCenter.commonChatsLoaded || id == NotificationCenter.contactsDidLoad) {
-            if (isGraphStyleActive() && viewPages != null) {
-                for (ViewPage page : viewPages) {
-                    if (page != null && page.chatGraphView != null && page.getVisibility() == View.VISIBLE) {
-                        page.chatGraphView.onRelationsUpdated(getDialogsArray(currentAccount, page.dialogsType, folderId, false));
                     }
                 }
             }
@@ -14326,7 +14361,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         } else if (communityId != 0) {
             return navigationBarHeight + dp(12 + 48 + 12);
         } else {
-            return navigationBarHeight + additionNavigationBarHeight;
+            return navigationBarHeight + additionNavigationBarHeight + miniPlayerPadding;
         }
     }
 
@@ -14636,9 +14671,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         for (int a = 0; a < viewPages.length; a++) {
                             if (viewPages[a] != null && viewPages[a].pullForegroundDrawable != null) {
                                 viewPages[a].pullForegroundDrawable.updateColors();
-                            }
-                            if (viewPages[a] != null && viewPages[a].chatGraphView != null) {
-                                viewPages[a].chatGraphView.updateThemeColors();
                             }
                         }
                     }

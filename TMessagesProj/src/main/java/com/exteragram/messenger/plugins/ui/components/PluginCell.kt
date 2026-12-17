@@ -33,6 +33,7 @@ import androidx.annotation.DrawableRes
 import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.plugins.Plugin
 import com.exteragram.messenger.plugins.PluginsController
+import com.exteragram.messenger.plugins.utils.PluginErrorHelper
 import com.exteragram.messenger.pluginsCompactView
 import com.exteragram.messenger.utils.AppUtils
 import com.exteragram.messenger.utils.text.LocaleUtils
@@ -354,11 +355,15 @@ class PluginCell(context: Context) : FrameLayout(context),
         }
 
         pluginNameView.text = plugin.getName()
-        subtitleView.text =
-            SpannableStringBuilder(if (compactMode) "v" else LocaleController.getString(R.string.PluginVersion) + " ")
-                .append(plugin.getVersion())
-                .append(" • ")
-                .append(LocaleUtils.formatWithUsernames(plugin.getAuthor()))
+        val slowMs = PluginsController.getInstance().watchdog.getLastSlowMillis(plugin.getId())
+        val sub = SpannableStringBuilder(if (compactMode) "v" else LocaleController.getString(R.string.PluginVersion) + " ")
+            .append(plugin.getVersion())
+            .append(" • ")
+            .append(LocaleUtils.formatWithUsernames(plugin.getAuthor()))
+        if (slowMs > 0L) {
+            sub.append(" • ").append(LocaleController.formatString(R.string.PluginSlowingDownBadge, slowMs))
+        }
+        subtitleView.text = sub
 
         when {
             plugin.isNotResponding() -> bindNotRespondingState()
@@ -414,17 +419,17 @@ class PluginCell(context: Context) : FrameLayout(context),
 
     private fun bindErrorState() {
         val plugin = plugin ?: return
-        descriptionView.text = plugin.getError()?.localizedMessage
+        val diagnosis = PluginErrorHelper.diagnose(plugin.getError())
+        descriptionView.text = diagnosis.shortReason
         descriptionView.setTextColor(Theme.getColor(Theme.key_text_RedRegular))
-        descriptionView.typeface =
-            AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MONO)
-        descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
+        descriptionView.typeface = AndroidUtilities.regular()
+        descriptionView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         descriptionView.setOnClickListener {
-            val errorMessage = AppUtils.stackTraceToString(plugin.getError())
-            if (AndroidUtilities.addToClipboard(errorMessage)) {
-                BulletinFactory.of(LaunchActivity.getSafeLastFragment())
-                    .createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show()
-            }
+            PluginErrorHelper.showErrorDialog(
+                LaunchActivity.getSafeLastFragment(),
+                plugin.getName(),
+                plugin.getError()
+            )
         }
         checkBox.visibility = GONE
         updateDeleteButton()

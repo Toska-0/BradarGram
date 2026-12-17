@@ -32,6 +32,7 @@ import com.exteragram.messenger.plugins.catalog.ui.PluginRepositoriesActivity
 import com.exteragram.messenger.plugins.ui.components.EmptyPluginsView
 import com.exteragram.messenger.plugins.ui.components.PluginCell
 import com.exteragram.messenger.plugins.ui.components.PluginCellDelegate
+import com.exteragram.messenger.plugins.utils.PluginErrorHelper
 import com.exteragram.messenger.plugins.utils.PluginsWatchdog
 import com.exteragram.messenger.pluginsEngine
 import com.exteragram.messenger.preferences.BasePreferencesActivity
@@ -117,10 +118,14 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
         searchItem?.setSearchFieldHint(LocaleController.getString(R.string.Search))
         AndroidUtilities.updateViewVisibilityAnimated(
             searchItem,
-            pluginsEngine && PluginsController.getInstance().plugins.isNotEmpty(),
+            pluginsEngine && PluginsController.getInstance().hasVisiblePlugins(),
             0.5f,
             false,
         )
+
+        actionBar.menu.addItem(2, R.drawable.msg_speed)?.setOnClickListener {
+            presentFragment(PluginDiagnosticsActivity())
+        }
 
         infoItem = actionBar.menu.addItem(1, R.drawable.msg_info)
         infoItem?.setOnClickListener { presentFragment(PluginsInfoActivity()) }
@@ -190,7 +195,9 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
             return
         }
 
-        val plugins = HashMap(PluginsController.getInstance().plugins)
+        val plugins = HashMap(PluginsController.getInstance().plugins).apply {
+            keys.removeIf { PluginsController.isBuiltInPlugin(it) }
+        }
 
         var space = UItem.asSpace(AndroidUtilities.dp(8f))
         space.transparent = true
@@ -338,22 +345,8 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
                                 return@runOnUIThread
                             }
                             if (error != null) {
-                                BulletinFactory.of(this@PluginsActivity)
-                                    .createSimpleBulletin(
-                                        R.raw.error,
-                                        LocaleController.formatString(
-                                            if (targetValue) R.string.PluginEnableError else R.string.PluginDisableError,
-                                            plugin.getName(),
-                                        ),
-                                        LocaleUtils.createCopySpan(this@PluginsActivity),
-                                    ) {
-                                        if (AndroidUtilities.addToClipboard(error)) {
-                                            BulletinFactory.of(this@PluginsActivity)
-                                                .createCopyBulletin(LocaleController.getString(R.string.TextCopied))
-                                                .show()
-                                        }
-                                    }
-                                    .show()
+                                cell.setChecked(false, true)
+                                PluginErrorHelper.showErrorDialog(this@PluginsActivity, plugin.getName(), error)
                             } else {
                                 cell.setChecked(targetValue, true)
                             }
@@ -412,7 +405,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
                 }
                 AndroidUtilities.updateViewVisibilityAnimated(
                     searchItem,
-                    pluginsEngine && PluginsController.getInstance().plugins.isNotEmpty(),
+                    pluginsEngine && PluginsController.getInstance().hasVisiblePlugins(),
                     0.5f,
                     true,
                 )
@@ -430,7 +423,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
     }
 
     private fun hasCatalogButton(): Boolean =
-        pluginsEngine && !searching && PluginsController.getInstance().plugins.isNotEmpty()
+        pluginsEngine && !searching && PluginsController.getInstance().hasVisiblePlugins()
 
     private fun updateCatalogButton(animated: Boolean) {
         catalogButtonVisibility.setValue(
@@ -480,7 +473,7 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
             NotificationCenter.pluginsUpdated -> {
                 AndroidUtilities.updateViewVisibilityAnimated(
                     searchItem,
-                    pluginsEngine && PluginsController.getInstance().plugins.isNotEmpty(),
+                    pluginsEngine && PluginsController.getInstance().hasVisiblePlugins(),
                     0.5f,
                     true,
                 )

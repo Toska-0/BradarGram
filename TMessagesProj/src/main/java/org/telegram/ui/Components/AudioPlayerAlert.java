@@ -130,6 +130,8 @@ import java.util.List;
 
 public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.NotificationCenterDelegate, DownloadController.FileDownloadProgressListener {
 
+    public static final int PLAY_ONCE = 3;
+
     public static AudioPlayerAlert instance;
 
     private View actionBarBackground;
@@ -206,6 +208,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private ArrayList<MessageObject> playlist;
     private MessageObject lastMessageObject;
     private boolean noforwards;
+    private float lastBufferedProgress = 1.0f;
 
     private int scrollOffsetY = Integer.MAX_VALUE;
     private int topBeforeSwitch;
@@ -1483,6 +1486,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         updateTitle(false);
         updateRepeatButton();
         updateEmptyView();
+        updateThemeColorsInternal();
     }
 
     @Override
@@ -2199,6 +2203,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     }
                 }
                 if (bufferedProgress != -1) {
+                    lastBufferedProgress = bufferedProgress;
                     seekBarBufferSpring.getSpring().setFinalPosition(bufferedProgress * 1000);
                     seekBarBufferSpring.start();
                 }
@@ -2323,7 +2328,6 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             } else {
                 playbackSpeedButton.setVisibility(View.GONE);
             }
-
             if (!sameMessageObject) {
                 preloadNeighboringThumbs();
             }
@@ -2464,11 +2468,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 }
             }
             if (playlist.size() > 1) {
-                ThemeBind.backgroundColor(playerLayout, Theme.key_player_background, AudioPlayerAlert.this.resourcesProvider);
+                ThemeBind.backgroundColor(playerLayout, Theme.key_dialogBackground, AudioPlayerAlert.this.resourcesProvider);
                 playerShadow.setVisibility(View.VISIBLE);
-                listView.setPadding(0, listView.getPaddingTop(), 0, dp(179 + 52));
+                listView.setPadding(0, listView.getPaddingTop(), 0, dp(179 + (!isMyList() && !noforwards ? 52 : 0)));
             } else {
-                ThemeBind.backgroundColor(playerLayout, Theme.key_player_background, AudioPlayerAlert.this.resourcesProvider);
+                ThemeBind.backgroundColor(playerLayout, Theme.key_dialogBackground, AudioPlayerAlert.this.resourcesProvider);
                 playerShadow.setVisibility(View.VISIBLE);
                 listView.setPadding(0, listView.getPaddingTop(), 0, 0);
             }
@@ -2838,6 +2842,15 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
 
         final ItemOptions o = ItemOptions.makeOptions(container, resourcesProvider, v, true);
+        o.add(R.drawable.msg_palette, getString(R.string.OEPlayerMaterial3), () -> {
+            o.dismiss();
+            app.exteraless.appearance.AppearanceConfig.md3Player.setConfigBool(true);
+            dismiss();
+            if (parentActivity != null) {
+                app.exteraless.player.Md3Player.create(parentActivity, resourcesProvider).show();
+            }
+        });
+        o.addGap();
         ItemOptions o2 = buildSaveOptions(o, messageObject);
         if (!isMyList()) {
             o.addIf(!noforwards, R.drawable.msg_stories_save, getString(R.string.AudioSaveTo), () -> o.openSwipeback(o2));
@@ -3610,6 +3623,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (sheetBackground != lastSheetBackgroundColor) {
             lastSheetBackgroundColor = sheetBackground;
             setBackgroundColor(sheetBackground);
+            fixNavigationBar(sheetBackground);
+        }
+        if (playerLayout != null) {
+            ThemeBind.backgroundColor(playerLayout, isProfilePlaylist ? Theme.key_windowBackgroundGray : Theme.key_dialogBackground, resourcesProvider);
         }
         final int iconColor = getThemedColor(Theme.key_player_button);
         if (prevButton != null) {

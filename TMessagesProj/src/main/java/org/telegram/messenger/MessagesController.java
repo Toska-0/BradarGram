@@ -19410,7 +19410,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
             if (deletedMessagesFinal != null) {
-                if (org.telegram.messenger.bradargram.BradarConfig.saveDeletedMessages) {
+                if (org.telegram.messenger.bradargram.BradarConfig.saveDeletedMessages || org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia) {
                     for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {
                         long dialogId = deletedMessagesFinal.keyAt(a);
                         ArrayList<Integer> arrayList = deletedMessagesFinal.valueAt(a);
@@ -19542,7 +19542,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
         if (deletedMessages != null) {
-            if (org.telegram.messenger.bradargram.BradarConfig.saveDeletedMessages) {
+            if (org.telegram.messenger.bradargram.BradarConfig.saveDeletedMessages || org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia) {
                 for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                     long key = deletedMessages.keyAt(a);
                     ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
@@ -22121,6 +22121,9 @@ public class MessagesController extends BaseController implements NotificationCe
 
     /** The news_feed app config: the News main tab offered to this user (else Contacts, and the optional Calls tab, as before it). */
     public boolean newsFeedAllowed() {
+        if (org.telegram.messenger.bradargram.BradarConfig.hideNewsTab) {
+            return false;
+        }
         final String v = config.newsFeed.get();
         if (v == null) return false;
         switch (v) {

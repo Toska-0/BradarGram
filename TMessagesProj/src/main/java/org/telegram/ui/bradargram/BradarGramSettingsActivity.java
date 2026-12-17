@@ -21,6 +21,7 @@ import android.widget.LinearLayout;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildVars;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -37,12 +38,14 @@ import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
+import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.ui.SettingsActivity;
 
 import java.util.ArrayList;
 
@@ -53,8 +56,6 @@ import java.util.ArrayList;
 public class BradarGramSettingsActivity extends BaseFragment {
 
     private static final int ID_CUSTOM_APPEARANCE = 7;
-    private static final int ID_CUSTOM_AVATARS = 8;
-    private static final int ID_CUSTOM_TYPOGRAPHY = 9;
     private static final int ID_CUSTOM_CHATS = 10;
     private static final int ID_CUSTOM_NAVIGATION = 11;
 
@@ -72,6 +73,7 @@ public class BradarGramSettingsActivity extends BaseFragment {
     private static final int ID_PLUGINS = 24;
     private static final int MENU_SEARCH = 1;
     private static final int ID_SEARCH_CAT_BASE = 200;
+    private static final int ID_SEARCH_SETTING_BASE = 1000;
 
     private UniversalRecyclerView listView;
     private BradarBannerView bannerView;
@@ -180,26 +182,16 @@ public class BradarGramSettingsActivity extends BaseFragment {
         // Quick status
         items.add(UItem.asCheck(ID_QUICK_GHOST, getString(R.string.BradarOptGhostMaster)).setChecked(BradarConfig.isGhostModeAllActive()));
         items.add(UItem.asButton(ID_HIDDEN_CHATS, R.drawable.msg_secret, getString(R.string.BradarHiddenChatsTitle), String.valueOf(BradarConfig.getHiddenDialogs().size())));
-        items.add(UItem.asButton(ID_PLUGINS, R.drawable.msg_plugins, getString(R.string.Plugins), String.valueOf(com.exteragram.messenger.plugins.PluginsController.getInstance().getPlugins().size())));
+        items.add(UItem.asButton(ID_PLUGINS, R.drawable.msg_plugins, getString(R.string.Plugins), String.valueOf(com.exteragram.messenger.plugins.PluginsController.getInstance().getVisiblePluginsCount())));
         items.add(UItem.asShadow(null));
 
-        // Customization section
+        // Mod settings (5 balanced categories with 2-line native cards and live summaries)
         items.add(UItem.asHeader(getString(R.string.BradarSectionCustomization)));
-        items.add(UItem.asButton(ID_CUSTOM_APPEARANCE, R.drawable.msg_palette, getString(R.string.BradarCatAppearance)));
-        items.add(UItem.asButton(ID_CUSTOM_AVATARS, R.drawable.msg_contact, getString(R.string.BradarCatAvatars)));
-        items.add(UItem.asButton(ID_CUSTOM_TYPOGRAPHY, R.drawable.msg_text_outlined, getString(R.string.BradarCatTypography)));
-        items.add(UItem.asButton(ID_CUSTOM_CHATS, R.drawable.msg_discuss, getString(R.string.BradarCatChats)));
-        items.add(UItem.asButton(ID_CUSTOM_NAVIGATION, R.drawable.msg_reorder, getString(R.string.BradarCatNavigation)));
-        items.add(UItem.asShadow(null));
-
-        // Privacy section
-        items.add(UItem.asHeader(getString(R.string.BradarSectionPrivacy)));
-        items.add(UItem.asButton(ID_PRIVACY_GHOST, R.drawable.msg_secret, getString(R.string.BradarCatPrivacy)));
-        items.add(UItem.asShadow(null));
-
-        // Profile section
-        items.add(UItem.asHeader(getString(R.string.BradarSectionProfile)));
-        items.add(UItem.asButton(ID_PROFILE_CUSTOM, R.drawable.msg_openprofile, getString(R.string.BradarCatProfile)));
+        items.add(SettingsActivity.SettingCell.Factory.of(ID_CUSTOM_APPEARANCE, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.msg_palette, getString(R.string.BradarCatAppearance), BradarCategorySettingsActivity.getCategorySummary(BradarCategorySettingsActivity.CATEGORY_APPEARANCE)));
+        items.add(SettingsActivity.SettingCell.Factory.of(ID_CUSTOM_NAVIGATION, IconBackgroundColors.BLUE_ALT.top, IconBackgroundColors.BLUE_ALT.bottom, R.drawable.settings_folders, getString(R.string.BradarCatNavigation), BradarCategorySettingsActivity.getCategorySummary(BradarCategorySettingsActivity.CATEGORY_NAVIGATION)));
+        items.add(SettingsActivity.SettingCell.Factory.of(ID_CUSTOM_CHATS, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.BradarCatChats), BradarCategorySettingsActivity.getCategorySummary(BradarCategorySettingsActivity.CATEGORY_CHATS)));
+        items.add(SettingsActivity.SettingCell.Factory.of(ID_PRIVACY_GHOST, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.BradarCatPrivacy), BradarCategorySettingsActivity.getCategorySummary(BradarCategorySettingsActivity.CATEGORY_PRIVACY)));
+        items.add(SettingsActivity.SettingCell.Factory.of(ID_PROFILE_CUSTOM, 0xFFB659FF, 0xFF617CFF, R.drawable.settings_premium, getString(R.string.BradarCatProfile), BradarCategorySettingsActivity.getCategorySummary(BradarCategorySettingsActivity.CATEGORY_PROFILE)));
         items.add(UItem.asShadow(null));
 
         // Updates & Diagnostics section
@@ -225,14 +217,6 @@ public class BradarGramSettingsActivity extends BaseFragment {
         switch (item.id) {
             case ID_CUSTOM_APPEARANCE:
                 presentFragment(new BradarCategorySettingsActivity(BradarCategorySettingsActivity.CATEGORY_APPEARANCE));
-                break;
-
-            case ID_CUSTOM_AVATARS:
-                presentFragment(new BradarCategorySettingsActivity(BradarCategorySettingsActivity.CATEGORY_AVATARS));
-                break;
-
-            case ID_CUSTOM_TYPOGRAPHY:
-                presentFragment(new BradarCategorySettingsActivity(BradarCategorySettingsActivity.CATEGORY_TYPOGRAPHY));
                 break;
 
             case ID_CUSTOM_CHATS:
@@ -303,7 +287,16 @@ public class BradarGramSettingsActivity extends BaseFragment {
                 break;
 
             default:
-                if (item.id >= ID_SEARCH_CAT_BASE && item.id < ID_SEARCH_CAT_BASE + 20) {
+                if (item.id >= ID_SEARCH_SETTING_BASE) {
+                    BradarCategorySettingsActivity.handleSearchSettingClick(this, currentAccount, item.id - ID_SEARCH_SETTING_BASE, view, () -> {
+                        if (bannerView != null) {
+                            bannerView.updateThemeColors();
+                        }
+                        if (listView != null && listView.adapter != null) {
+                            listView.adapter.update(true);
+                        }
+                    });
+                } else if (item.id >= ID_SEARCH_CAT_BASE && item.id < ID_SEARCH_CAT_BASE + 20) {
                     presentFragment(new BradarCategorySettingsActivity(item.id - ID_SEARCH_CAT_BASE));
                 }
                 break;
@@ -322,32 +315,25 @@ public class BradarGramSettingsActivity extends BaseFragment {
 
         final int[] cats = {
             BradarCategorySettingsActivity.CATEGORY_APPEARANCE,
-            BradarCategorySettingsActivity.CATEGORY_AVATARS,
-            BradarCategorySettingsActivity.CATEGORY_TYPOGRAPHY,
-            BradarCategorySettingsActivity.CATEGORY_CHATS,
             BradarCategorySettingsActivity.CATEGORY_NAVIGATION,
+            BradarCategorySettingsActivity.CATEGORY_CHATS,
             BradarCategorySettingsActivity.CATEGORY_PRIVACY,
             BradarCategorySettingsActivity.CATEGORY_PROFILE
         };
-        final int[] catTitles = {
-            R.string.BradarCatAppearance, R.string.BradarCatAvatars, R.string.BradarCatTypography,
-            R.string.BradarCatChats, R.string.BradarCatNavigation, R.string.BradarCatPrivacy, R.string.BradarCatProfile
-        };
-        final String[] keywords = {
-            "акцент цвет тема истории реклама блюр размытие скругление числа секунды компактный граф графы стиль чатов экспериментальная",
-            "аватарки радиус круг квадрат кольцо историй",
-            "шрифт размер заголовки моноширинный правка эмодзи",
-            "двойной тап панель ввода подарки клавиатура канал датчик приближения пауза скорость голосовые фото hd пересылка ссылки перевод id стикеры звонки",
-            "вкладки все чаты архив счетчики выход",
-            "призрак не читать печатает истории голосовые оффлайн исключения анти-удаление история правок скриншоты скрытые чаты pin",
-            "телефон id дата центр регистрация профиль премиум premium"
+        final String[] catKeywords = {
+            "внешний вид акцент цвет тема блюр размытие скругление углы числа секунды аватарки обводка рамка шрифт заголовки эмодзи",
+            "список чатов навигация панель таблетка сплошная новости контакты компактный истории кнопка нового чата архив все чаты счетчики выход",
+            "чаты медиа плеер md3 фото hd gif голос датчик приближения двойной тап реклама подарок клавиатура канал пересылка ссылки перевод id стикеры звонки",
+            "приватность призрак не читать печатает истории оффлайн исключения анти-удаление история правок скриншоты",
+            "профиль телефон id дата центр регистрация премиум premium"
         };
         for (int i = 0; i < cats.length; i++) {
-            String title = getString(catTitles[i]);
-            if (title.toLowerCase().contains(q) || keywords[i].contains(q)) {
-                items.add(UItem.asButton(ID_SEARCH_CAT_BASE + cats[i], R.drawable.msg_settings_old, title, getString(R.string.BradarSettingsTitle)));
+            String title = BradarCategorySettingsActivity.getCategoryTitleFor(cats[i]);
+            if (title.toLowerCase().contains(q) || catKeywords[i].contains(q)) {
+                items.add(SettingsActivity.SettingCell.Factory.of(ID_SEARCH_CAT_BASE + cats[i], IconBackgroundColors.BLUE_DEEP.top, IconBackgroundColors.BLUE_DEEP.bottom, R.drawable.msg_settings_old, title, BradarCategorySettingsActivity.getCategorySummary(cats[i])));
             }
         }
+        BradarCategorySettingsActivity.fillSettingSearchResults(q, items, ID_SEARCH_SETTING_BASE);
         if (items.isEmpty()) {
             items.add(UItem.asShadow(getString(R.string.BradarSearchNoResults)));
         }
@@ -421,17 +407,101 @@ public class BradarGramSettingsActivity extends BaseFragment {
     }
 
     private void showExportImportDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+        Context context = getParentActivity();
+        if (context == null) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourceProvider);
         builder.setTitle(getString(R.string.BradarDataExportImport));
-        builder.setMessage(getString(R.string.BradarExportImportDesc));
-        builder.setPositiveButton(getString(R.string.BradarExportAction), (d, w) -> {
-            String json = BradarConfig.exportToJson();
-            AndroidUtilities.addToClipboard(json);
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.copy, getString(R.string.BradarExportSuccess)).show();
+        builder.setItems(new CharSequence[]{
+            getString(R.string.BradarExportAction),
+            getString(R.string.BradarExportFileAction),
+            getString(R.string.BradarImportAction),
+            getString(R.string.BradarImportFileAction)
+        }, new int[]{
+            R.drawable.msg_copy,
+            R.drawable.msg_download,
+            R.drawable.msg_edit,
+            R.drawable.msg_openin
+        }, (d, which) -> {
+            if (which == 0) {
+                AndroidUtilities.addToClipboard(BradarConfig.exportToJson());
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.copy, getString(R.string.BradarExportSuccess)).show();
+            } else if (which == 1) {
+                startExportBradarFile();
+            } else if (which == 2) {
+                showImportPasteDialog();
+            } else if (which == 3) {
+                startImportBradarFile();
+            }
         });
-        builder.setNeutralButton(getString(R.string.BradarImportAction), (d, w) -> showImportPasteDialog());
         builder.setNegativeButton(getString(R.string.Cancel), null);
         showDialog(builder.create());
+    }
+
+    private void startExportBradarFile() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/octet-stream");
+            intent.putExtra(Intent.EXTRA_TITLE, "BradarGram_settings.bradar");
+            startActivityForResult(intent, 4102);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    private void startImportBradarFile() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, 4103);
+        } catch (Exception e) {
+            FileLog.e(e);
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null || getParentActivity() == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        if (requestCode == 4102) {
+            try (java.io.OutputStream out = getParentActivity().getContentResolver().openOutputStream(uri)) {
+                if (out != null) {
+                    out.write(BradarConfig.exportToJson().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.BradarExportFileSaved)).show();
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.BradarImportError)).show();
+            }
+        } else if (requestCode == 4103) {
+            try (java.io.InputStream in = getParentActivity().getContentResolver().openInputStream(uri)) {
+                if (in != null) {
+                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) {
+                        baos.write(buf, 0, n);
+                    }
+                    String json = baos.toString("UTF-8");
+                    if (BradarConfig.importFromJson(json)) {
+                        applyAllSideEffects();
+                        if (listView != null && listView.adapter != null) {
+                            listView.adapter.update(true);
+                        }
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.BradarImportSuccess)).show();
+                    } else {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.BradarImportError)).show();
+                    }
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.error, getString(R.string.BradarImportError)).show();
+            }
+        }
     }
 
     private void showImportPasteDialog() {
@@ -501,6 +571,7 @@ public class BradarGramSettingsActivity extends BaseFragment {
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesUpdated);
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload);
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         if (LaunchActivity.instance != null && LaunchActivity.instance.flagSecureReason != null) {
             LaunchActivity.instance.flagSecureReason.invalidate();
         }

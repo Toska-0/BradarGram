@@ -1200,6 +1200,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
 
     public MessagesController.SavedMusicList currentSavedMusicList;
     private ArrayList<MessageObject> playlist = new ArrayList<>();
+    private boolean playlistReordered;
     private HashMap<Integer, MessageObject> playlistMap = new HashMap<>();
     private ArrayList<MessageObject> shuffledPlaylist = new ArrayList<>();
     private int currentPlaylistNum;
@@ -1622,6 +1623,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return videoPlayer;
     }
 
+    public int getAudioSessionId() {
+        return audioPlayer != null && audioPlayer.player != null ? audioPlayer.player.getAudioSessionId() : 0;
+    }
+
     private void startProgressTimer(final MessageObject currentPlayingMessageObject) {
         synchronized (progressTimerSync) {
             if (progressTimer != null) {
@@ -1724,6 +1729,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     private void clearPlaylist() {
         currentSavedMusicList = null;
         playlist.clear();
+        playlistReordered = false;
         playlistMap.clear();
         shuffledPlaylist.clear();
         playlistClassGuid = 0;
@@ -1874,6 +1880,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                         try {
                             File cacheFile = FileLoader.getInstance(UserConfig.selectedAccount).getPathToMessage(playingMessageObject.messageOwner);
                             audioInfo = AudioInfo.getAudioInfo(cacheFile);
+                            if (audioInfo != null) {
+                                NotificationCenter.getInstance(playingMessageObject.currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded, playingMessageObject);
+                            }
                         } catch (Exception e) {
                             FileLog.e(e);
                         }
@@ -2005,6 +2014,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             if (currentSavedMusicList != null && args[0] == currentSavedMusicList) {
                 int addedCount = currentSavedMusicList.list.size() - playlist.size();
                 playlist.clear();
+        playlistReordered = false;
                 playlist.addAll(currentSavedMusicList.list);
                 sortPlaylist();
                 if (SharedConfig.shuffleMusic) {
@@ -2942,7 +2952,26 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return playMessage(current);
     }
 
+    public boolean movePlaylistItem(int from, int to) {
+        if (SharedConfig.shuffleMusic || from == to || from < 0 || to < 0 || from >= playlist.size() || to >= playlist.size()) {
+            return false;
+        }
+        MessageObject current = currentPlaylistNum >= 0 && currentPlaylistNum < playlist.size() ? playlist.get(currentPlaylistNum) : null;
+        playlist.add(to, playlist.remove(from));
+        playlistReordered = true;
+        if (current != null) {
+            int index = playlist.indexOf(current);
+            if (index >= 0) {
+                currentPlaylistNum = index;
+            }
+        }
+        return true;
+    }
+
     private void sortPlaylist() {
+        if (playlistReordered) {
+            return;
+        }
         Collections.sort(playlist, (o1, o2) -> {
             int mid1 = o1.getId();
             int mid2 = o2.getId();
@@ -3008,8 +3037,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             return;
         }
 
-        boolean last = traversePlaylist(currentPlayList, isPlaylistOrderReversed() ? +1 : -1);
-        if (last && byStop && SharedConfig.repeatMode == 0 && !forceLoopCurrentPlaylist) {
+        boolean playOnceStop = byStop && SharedConfig.repeatMode == org.telegram.ui.Components.AudioPlayerAlert.PLAY_ONCE && !forceLoopCurrentPlaylist;
+        boolean last = playOnceStop || traversePlaylist(currentPlayList, isPlaylistOrderReversed() ? +1 : -1);
+        if (last && byStop && (SharedConfig.repeatMode == 0 || playOnceStop) && !forceLoopCurrentPlaylist) {
             if (audioPlayer != null || videoPlayer != null) {
                 if (audioPlayer != null) {
                     if (reporter != null) {
@@ -3914,9 +3944,6 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 audioPlayer.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
                     @Override
                     public void onStateChanged(boolean playWhenReady, int playbackState) {
-                        if (tag != playerNum) {
-                            return;
-                        }
                         if (playbackState == ExoPlayer.STATE_ENDED || (playbackState == ExoPlayer.STATE_IDLE || playbackState == ExoPlayer.STATE_BUFFERING) && playWhenReady && messageObject.audioProgress >= 0.999f) {
                             messageObject.audioProgress = 1f;
                             NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.messagePlayingProgressDidChanged, messageObject.getId(), 0);
@@ -4006,6 +4033,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 } else {
                     try {
                         audioInfo = AudioInfo.getAudioInfo(cacheFile);
+                        if (audioInfo != null) {
+                            NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded, messageObject);
+                        }
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
@@ -4017,9 +4047,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             messageObject.audioProgress = seekToProgressPending = pos;
                         }
                         shouldSavePositionForCurrentAudio = name;
-                        if (Math.abs(currentMusicPlaybackSpeed - 1.0f) > 0.001f) {
-                            audioPlayer.setPlaybackSpeed(Math.round(currentMusicPlaybackSpeed * 10f) / 10f);
-                        }
+                    }
+                    if ((messageObject.getDuration() >= 10 * 60 || app.exteraless.player.Md3Player.enabled()) && Math.abs(currentMusicPlaybackSpeed - 1.0f) > 0.001f) {
+                        audioPlayer.setPlaybackSpeed(Math.round(currentMusicPlaybackSpeed * 10f) / 10f);
                     }
                 }
                 if (messageObject.forceSeekTo >= 0) {
@@ -7186,7 +7216,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
     }
 
-    private void clearMusicPlaylistState() {
+    public void clearMusicPlaylistState() {
         savedMusicPlaylistState = null;
     }
 

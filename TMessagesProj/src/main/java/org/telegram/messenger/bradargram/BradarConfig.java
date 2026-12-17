@@ -25,8 +25,8 @@ import java.util.Set;
 public final class BradarConfig {
 
     public static final String MOD_NAME = "BradarGram";
-    public static final String MOD_VERSION = "0.2.0 beta build";
-    public static final String MOD_VERSION_TAG = "v0.2.0-beta";
+    public static final String MOD_VERSION = "0.2.5 beta build";
+    public static final String MOD_VERSION_TAG = "v0.2.5-beta";
     public static final String GITHUB_REPO = "Toska-0/BradarGram";
 
     public static final int ACCENT_TELEGRAM = -1;
@@ -52,8 +52,26 @@ public final class BradarConfig {
     public static final int DOUBLE_TAP_COPY = 3;
     public static final int DOUBLE_TAP_NONE = 4;
 
-    public static final int CHAT_LIST_STYLE_LIST = 0;
-    public static final int CHAT_LIST_STYLE_GRAPH = 1;
+    public static final int NAV_BAR_STYLE_PILL = 0;
+    public static final int NAV_BAR_STYLE_CLASSIC = 1;
+
+    public static final int BORDER_SHAPE_AUTO = 0;
+    public static final int BORDER_SHAPE_CIRCLE = 1;
+    public static final int BORDER_SHAPE_ROUNDED_SQUARE = 2;
+    public static final int BORDER_SHAPE_SQUARE = 3;
+
+    public static final int BORDER_STYLE_SOLID = 0;
+    public static final int BORDER_STYLE_GRADIENT = 1;
+    public static final int BORDER_STYLE_DASHED = 2;
+    public static final int BORDER_STYLE_DOUBLE = 3;
+
+    public static final int BORDER_COLOR_ACCENT = 0;
+    public static final int BORDER_COLOR_EMERALD = 1;
+    public static final int BORDER_COLOR_OCEAN = 2;
+    public static final int BORDER_COLOR_AMETHYST = 3;
+    public static final int BORDER_COLOR_CORAL = 4;
+    public static final int BORDER_COLOR_GOLD = 5;
+    public static final int BORDER_COLOR_CONTRAST = 6;
 
     private static volatile boolean loaded = false;
 
@@ -70,7 +88,19 @@ public final class BradarConfig {
     public static boolean hideFloatingButtonInDialogs = false;
     public static boolean hideSponsoredMessages = false;
     public static int bubbleRadiusOverride = -1; // -1 = Telegram default, 0..18 dp
-    public static int chatListStyle = CHAT_LIST_STYLE_LIST;
+    public static int navBarStyle = NAV_BAR_STYLE_PILL;
+    public static boolean useMaterial3Player = true;
+    public static int m3BgStyle = 1; // 0 = Material You, 1 = Live Mesh, 2 = Blur Art, 3 = AMOLED
+    public static int m3CoverRadiusMode = 0; // 0 = 28dp M3, 1 = 16dp Soft, 2 = Vinyl circle
+    public static boolean m3SquigglySeekbar = true;
+    public static boolean m3CarouselGestures = true;
+    public static boolean m3SwipeToDismiss = true;
+    public static boolean m3Haptics = true;
+    public static boolean m3ShowLyricsButton = true;
+    public static boolean m3FadeOnPause = true;
+    public static int m3EqPreset = 0; // 0=Normal, 1=Bass, 2=Vocal, 3=Rock, 4=Electro, 5=Custom
+    public static int m3EqBassBoost = 0; // 0..1000
+    public static String m3EqBands = "0,0,0,0,0";
 
     // Avatars (Аватарки)
     public static int avatarRadiusDp = 28; // 0..28 dp
@@ -78,6 +108,11 @@ public final class BradarConfig {
     public static boolean hideAvatarsInGroups = false;
     public static boolean hideAvatarInSettings = false;
     public static boolean disableStoriesRing = false;
+    public static boolean avatarBorderEnabled = false;
+    public static int avatarBorderShape = BORDER_SHAPE_AUTO;
+    public static int avatarBorderStyle = BORDER_STYLE_SOLID;
+    public static int avatarBorderColorPreset = BORDER_COLOR_ACCENT;
+    public static int avatarBorderWidthDp = 2;
 
     // Typography (Типографика)
     public static int fontStyle = FONT_STYLE_DEFAULT;
@@ -103,6 +138,8 @@ public final class BradarConfig {
     public static boolean hideArchiveInDialogs = false;
     public static boolean hideTabsUnreadCounters = false;
     public static boolean confirmExitApp = false;
+    public static boolean hideNewsTab = false;
+    public static boolean hideContactsTab = false;
 
     // Privacy / Ghost Mode (Приватность)
     public static boolean dontSendReadMessages = false;
@@ -136,6 +173,10 @@ public final class BradarConfig {
     public static float defaultVoiceSpeed = 1.0f;
     public static boolean disableVoiceAutoPauseOnScroll = false;
     public static boolean saveDeletedMedia = true;
+    public static boolean antiTimerMedia = false;
+    public static boolean chatListEnterAnim = true;
+    public static boolean chatListScrollAnim = true;
+    public static int chatListAnimStyle = 0; // 0=SlideUp, 1=FadeScale, 2=SlideSide
     public static boolean hiddenChatsBiometric = true;
     private static String hiddenChatsPinHash = "";
 
@@ -167,7 +208,19 @@ public final class BradarConfig {
         hideFloatingButtonInDialogs = prefs.getBoolean("hideFloatingButtonInDialogs", false);
         hideSponsoredMessages = prefs.getBoolean("hideSponsoredMessages", false);
         bubbleRadiusOverride = prefs.getInt("bubbleRadiusOverride", -1);
-        chatListStyle = Math.max(0, Math.min(1, prefs.getInt("chatListStyle", CHAT_LIST_STYLE_LIST)));
+        navBarStyle = Math.max(0, Math.min(1, prefs.getInt("navBarStyle", NAV_BAR_STYLE_PILL)));
+        useMaterial3Player = prefs.getBoolean("useMaterial3Player", true);
+        m3BgStyle = prefs.getInt("m3BgStyle", 1);
+        m3CoverRadiusMode = prefs.getInt("m3CoverRadiusMode", 0);
+        m3SquigglySeekbar = prefs.getBoolean("m3SquigglySeekbar", true);
+        m3CarouselGestures = prefs.getBoolean("m3CarouselGestures", true);
+        m3SwipeToDismiss = prefs.getBoolean("m3SwipeToDismiss", true);
+        m3Haptics = prefs.getBoolean("m3Haptics", true);
+        m3ShowLyricsButton = prefs.getBoolean("m3ShowLyricsButton", true);
+        m3FadeOnPause = prefs.getBoolean("m3FadeOnPause", true);
+        m3EqPreset = prefs.getInt("m3EqPreset", 0);
+        m3EqBassBoost = prefs.getInt("m3EqBassBoost", 0);
+        m3EqBands = prefs.getString("m3EqBands", "0,0,0,0,0");
 
         if (prefs.contains("avatarRadiusDp")) {
             avatarRadiusDp = prefs.getInt("avatarRadiusDp", 28);
@@ -179,6 +232,11 @@ public final class BradarConfig {
         hideAvatarsInGroups = prefs.getBoolean("hideAvatarsInGroups", false);
         hideAvatarInSettings = prefs.getBoolean("hideAvatarInSettings", false);
         disableStoriesRing = prefs.getBoolean("disableStoriesRing", false);
+        avatarBorderEnabled = prefs.getBoolean("avatarBorderEnabled", false);
+        avatarBorderShape = Math.max(0, Math.min(3, prefs.getInt("avatarBorderShape", BORDER_SHAPE_AUTO)));
+        avatarBorderStyle = Math.max(0, Math.min(3, prefs.getInt("avatarBorderStyle", BORDER_STYLE_SOLID)));
+        avatarBorderColorPreset = Math.max(0, Math.min(6, prefs.getInt("avatarBorderColorPreset", BORDER_COLOR_ACCENT)));
+        avatarBorderWidthDp = Math.max(1, Math.min(5, prefs.getInt("avatarBorderWidthDp", 2)));
 
         if (prefs.contains("fontStyle")) {
             fontStyle = prefs.getInt("fontStyle", FONT_STYLE_DEFAULT);
@@ -205,6 +263,8 @@ public final class BradarConfig {
         hideArchiveInDialogs = prefs.getBoolean("hideArchiveInDialogs", false);
         hideTabsUnreadCounters = prefs.getBoolean("hideTabsUnreadCounters", false);
         confirmExitApp = prefs.getBoolean("confirmExitApp", false);
+        hideNewsTab = prefs.getBoolean("hideNewsTab", false);
+        hideContactsTab = prefs.getBoolean("hideContactsTab", false);
 
         dontSendReadMessages = prefs.getBoolean("dontSendReadMessages", false);
         dontSendTyping = prefs.getBoolean("dontSendTyping", false);
@@ -234,6 +294,10 @@ public final class BradarConfig {
         defaultVoiceSpeed = prefs.getFloat("defaultVoiceSpeed", 1.0f);
         disableVoiceAutoPauseOnScroll = prefs.getBoolean("disableVoiceAutoPauseOnScroll", false);
         saveDeletedMedia = prefs.getBoolean("saveDeletedMedia", true);
+        antiTimerMedia = prefs.getBoolean("antiTimerMedia", false);
+        chatListEnterAnim = prefs.getBoolean("chatListEnterAnim", true);
+        chatListScrollAnim = prefs.getBoolean("chatListScrollAnim", true);
+        chatListAnimStyle = Math.max(0, Math.min(2, prefs.getInt("chatListAnimStyle", 0)));
         hiddenChatsBiometric = prefs.getBoolean("hiddenChatsBiometric", true);
         hiddenChatsPinHash = prefs.getString("hiddenChatsPinHash", "");
 
@@ -270,6 +334,26 @@ public final class BradarConfig {
         if (stored != null) {
             deletedMessageKeys.addAll(stored);
         }
+        String editRaw = prefs.getString("edit_history_json", null);
+        if (!TextUtils.isEmpty(editRaw)) {
+            try {
+                org.json.JSONObject obj = new org.json.JSONObject(editRaw);
+                java.util.Iterator<String> keys = obj.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    org.json.JSONArray arr = obj.optJSONArray(k);
+                    if (arr != null && arr.length() > 0) {
+                        List<String> list = new ArrayList<>();
+                        for (int i = 0; i < arr.length(); i++) {
+                            String v = arr.optString(i, null);
+                            if (!TextUtils.isEmpty(v)) list.add(v);
+                        }
+                        if (!list.isEmpty()) editHistoryMap.put(k, list);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public static void saveBoolean(String key, boolean value) {
@@ -293,6 +377,14 @@ public final class BradarConfig {
         SharedPreferences prefs = getPrefs();
         if (prefs != null) {
             prefs.edit().putFloat(key, value).apply();
+        }
+    }
+
+    public static void saveString(String key, String value) {
+        ensureLoaded();
+        SharedPreferences prefs = getPrefs();
+        if (prefs != null) {
+            prefs.edit().putString(key, value).apply();
         }
     }
 
@@ -441,6 +533,7 @@ public final class BradarConfig {
             }
             if (key == org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhite
                 || key == org.telegram.ui.ActionBar.Theme.key_dialogBackground
+                || key == org.telegram.ui.ActionBar.Theme.key_player_background
                 || key == org.telegram.ui.ActionBar.Theme.key_actionBarDefault
                 || key == org.telegram.ui.ActionBar.Theme.key_glass_targetMainTabs
                 || key == org.telegram.ui.ActionBar.Theme.key_glass_targetMainTopPanel
@@ -463,6 +556,7 @@ public final class BradarConfig {
         }
         if (key == org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhite
             || key == org.telegram.ui.ActionBar.Theme.key_dialogBackground
+            || key == org.telegram.ui.ActionBar.Theme.key_player_background
             || key == org.telegram.ui.ActionBar.Theme.key_chat_inBubble
             || key == org.telegram.ui.ActionBar.Theme.key_chat_messagePanelBackground
             || key == org.telegram.ui.ActionBar.Theme.key_chat_emojiPanelBackground) {
@@ -477,6 +571,7 @@ public final class BradarConfig {
             return androidx.core.graphics.ColorUtils.blendARGB(0xFF181C21, secondary, 0.24f);
         }
         if (key == org.telegram.ui.ActionBar.Theme.key_windowBackgroundWhiteInputField
+            || key == org.telegram.ui.ActionBar.Theme.key_player_progressBackground
             || key == org.telegram.ui.ActionBar.Theme.key_chat_emojiPanelShadowLine) {
             return androidx.core.graphics.ColorUtils.blendARGB(0xFF1E2228, secondary, 0.24f);
         }
@@ -1034,8 +1129,48 @@ public final class BradarConfig {
             }
             if (list.isEmpty() || !oldText.equals(list.get(list.size() - 1))) {
                 list.add(oldText);
+                saveEditHistoryStore();
             }
         }
+    }
+
+    private static void saveEditHistoryStore() {
+        SharedPreferences prefs = getDeletedPrefs();
+        if (prefs == null) return;
+        try {
+            org.json.JSONObject obj = new org.json.JSONObject();
+            synchronized (editHistoryMap) {
+                for (Map.Entry<String, List<String>> e : editHistoryMap.entrySet()) {
+                    obj.put(e.getKey(), new org.json.JSONArray(e.getValue()));
+                }
+            }
+            prefs.edit().putString("edit_history_json", obj.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static List<String> getDeletedKeysForAccount(int account) {
+        String prefix = account + ":";
+        List<String> out = new ArrayList<>();
+        synchronized (deletedMessageKeys) {
+            for (String k : deletedMessageKeys) {
+                if (k != null && k.startsWith(prefix)) out.add(k);
+            }
+        }
+        return out;
+    }
+
+    public static Map<String, List<String>> getEditHistoryForAccount(int account) {
+        String prefix = account + ":";
+        Map<String, List<String>> out = new HashMap<>();
+        synchronized (editHistoryMap) {
+            for (Map.Entry<String, List<String>> e : editHistoryMap.entrySet()) {
+                if (e.getKey() != null && e.getKey().startsWith(prefix)) {
+                    out.put(e.getKey(), new ArrayList<>(e.getValue()));
+                }
+            }
+        }
+        return out;
     }
 
     public static List<String> getEditHistory(int account, long dialogId, int msgId) {
@@ -1086,12 +1221,18 @@ public final class BradarConfig {
             && !hideFloatingButtonInDialogs
             && !hideSponsoredMessages
             && bubbleRadiusOverride == -1
-            && chatListStyle == CHAT_LIST_STYLE_LIST
+            && navBarStyle == NAV_BAR_STYLE_PILL
+            && useMaterial3Player
             && avatarRadiusDp == 28
             && !hideAvatarsInDialogs
             && !hideAvatarsInGroups
             && !hideAvatarInSettings
             && !disableStoriesRing
+            && !avatarBorderEnabled
+            && avatarBorderShape == BORDER_SHAPE_AUTO
+            && avatarBorderStyle == BORDER_STYLE_SOLID
+            && avatarBorderColorPreset == BORDER_COLOR_ACCENT
+            && avatarBorderWidthDp == 2
             && fontStyle == FONT_STYLE_DEFAULT
             && boldChatTitles
             && !monospaceTimestamps
@@ -1111,6 +1252,8 @@ public final class BradarConfig {
             && !hideArchiveInDialogs
             && !hideTabsUnreadCounters
             && !confirmExitApp
+            && !hideNewsTab
+            && !hideContactsTab
             && !dontSendReadMessages
             && !dontSendTyping
             && !dontReadStories
@@ -1133,6 +1276,10 @@ public final class BradarConfig {
             && Math.abs(defaultVoiceSpeed - 1.0f) < 0.01f
             && !disableVoiceAutoPauseOnScroll
             && saveDeletedMedia
+            && !antiTimerMedia
+            && chatListEnterAnim
+            && chatListScrollAnim
+            && chatListAnimStyle == 0
             && hiddenChatsBiometric;
     }
 
@@ -1159,12 +1306,29 @@ public final class BradarConfig {
         hideFloatingButtonInDialogs = false;
         hideSponsoredMessages = false;
         bubbleRadiusOverride = -1;
-        chatListStyle = CHAT_LIST_STYLE_LIST;
+        navBarStyle = NAV_BAR_STYLE_PILL;
+        useMaterial3Player = true;
+        m3BgStyle = 1;
+        m3CoverRadiusMode = 0;
+        m3SquigglySeekbar = true;
+        m3CarouselGestures = true;
+        m3SwipeToDismiss = true;
+        m3Haptics = true;
+        m3ShowLyricsButton = true;
+        m3FadeOnPause = true;
+        m3EqPreset = 0;
+        m3EqBassBoost = 0;
+        m3EqBands = "0,0,0,0,0";
         avatarRadiusDp = 28;
         hideAvatarsInDialogs = false;
         hideAvatarsInGroups = false;
         hideAvatarInSettings = false;
         disableStoriesRing = false;
+        avatarBorderEnabled = false;
+        avatarBorderShape = BORDER_SHAPE_AUTO;
+        avatarBorderStyle = BORDER_STYLE_SOLID;
+        avatarBorderColorPreset = BORDER_COLOR_ACCENT;
+        avatarBorderWidthDp = 2;
         fontStyle = FONT_STYLE_DEFAULT;
         boldChatTitles = true;
         monospaceTimestamps = false;
@@ -1184,6 +1348,8 @@ public final class BradarConfig {
         hideArchiveInDialogs = false;
         hideTabsUnreadCounters = false;
         confirmExitApp = false;
+        hideNewsTab = false;
+        hideContactsTab = false;
         dontSendReadMessages = false;
         dontSendTyping = false;
         dontReadStories = false;
@@ -1207,6 +1373,10 @@ public final class BradarConfig {
         defaultVoiceSpeed = 1.0f;
         disableVoiceAutoPauseOnScroll = false;
         saveDeletedMedia = true;
+        antiTimerMedia = false;
+        chatListEnterAnim = true;
+        chatListScrollAnim = true;
+        chatListAnimStyle = 0;
         hiddenChatsBiometric = true;
         hiddenChatsPinHash = "";
         ghostExcludedDialogs.clear();
@@ -1258,12 +1428,29 @@ public final class BradarConfig {
             obj.put("hideFloatingButtonInDialogs", hideFloatingButtonInDialogs);
             obj.put("hideSponsoredMessages", hideSponsoredMessages);
             obj.put("bubbleRadiusOverride", bubbleRadiusOverride);
-            obj.put("chatListStyle", chatListStyle);
+            obj.put("navBarStyle", navBarStyle);
+            obj.put("useMaterial3Player", useMaterial3Player);
+            obj.put("m3BgStyle", m3BgStyle);
+            obj.put("m3CoverRadiusMode", m3CoverRadiusMode);
+            obj.put("m3SquigglySeekbar", m3SquigglySeekbar);
+            obj.put("m3CarouselGestures", m3CarouselGestures);
+            obj.put("m3SwipeToDismiss", m3SwipeToDismiss);
+            obj.put("m3Haptics", m3Haptics);
+            obj.put("m3ShowLyricsButton", m3ShowLyricsButton);
+            obj.put("m3FadeOnPause", m3FadeOnPause);
+            obj.put("m3EqPreset", m3EqPreset);
+            obj.put("m3EqBassBoost", m3EqBassBoost);
+            obj.put("m3EqBands", m3EqBands);
             obj.put("avatarRadiusDp", avatarRadiusDp);
             obj.put("hideAvatarsInDialogs", hideAvatarsInDialogs);
             obj.put("hideAvatarsInGroups", hideAvatarsInGroups);
             obj.put("hideAvatarInSettings", hideAvatarInSettings);
             obj.put("disableStoriesRing", disableStoriesRing);
+            obj.put("avatarBorderEnabled", avatarBorderEnabled);
+            obj.put("avatarBorderShape", avatarBorderShape);
+            obj.put("avatarBorderStyle", avatarBorderStyle);
+            obj.put("avatarBorderColorPreset", avatarBorderColorPreset);
+            obj.put("avatarBorderWidthDp", avatarBorderWidthDp);
             obj.put("fontStyle", fontStyle);
             obj.put("boldChatTitles", boldChatTitles);
             obj.put("monospaceTimestamps", monospaceTimestamps);
@@ -1283,6 +1470,8 @@ public final class BradarConfig {
             obj.put("hideArchiveInDialogs", hideArchiveInDialogs);
             obj.put("hideTabsUnreadCounters", hideTabsUnreadCounters);
             obj.put("confirmExitApp", confirmExitApp);
+            obj.put("hideNewsTab", hideNewsTab);
+            obj.put("hideContactsTab", hideContactsTab);
             obj.put("dontSendReadMessages", dontSendReadMessages);
             obj.put("dontSendTyping", dontSendTyping);
             obj.put("dontReadStories", dontReadStories);
@@ -1305,6 +1494,10 @@ public final class BradarConfig {
             obj.put("defaultVoiceSpeed", (double) defaultVoiceSpeed);
             obj.put("disableVoiceAutoPauseOnScroll", disableVoiceAutoPauseOnScroll);
             obj.put("saveDeletedMedia", saveDeletedMedia);
+            obj.put("antiTimerMedia", antiTimerMedia);
+            obj.put("chatListEnterAnim", chatListEnterAnim);
+            obj.put("chatListScrollAnim", chatListScrollAnim);
+            obj.put("chatListAnimStyle", chatListAnimStyle);
             obj.put("hiddenChatsBiometric", hiddenChatsBiometric);
             return obj.toString(2);
         } catch (Exception e) {
@@ -1330,7 +1523,19 @@ public final class BradarConfig {
             hideFloatingButtonInDialogs = obj.optBoolean("hideFloatingButtonInDialogs", hideFloatingButtonInDialogs);
             hideSponsoredMessages = obj.optBoolean("hideSponsoredMessages", hideSponsoredMessages);
             bubbleRadiusOverride = obj.optInt("bubbleRadiusOverride", bubbleRadiusOverride);
-            chatListStyle = Math.max(0, Math.min(1, obj.optInt("chatListStyle", chatListStyle)));
+            navBarStyle = Math.max(0, Math.min(1, obj.optInt("navBarStyle", navBarStyle)));
+            useMaterial3Player = obj.optBoolean("useMaterial3Player", useMaterial3Player);
+            m3BgStyle = Math.max(0, Math.min(3, obj.optInt("m3BgStyle", m3BgStyle)));
+            m3CoverRadiusMode = Math.max(0, Math.min(2, obj.optInt("m3CoverRadiusMode", m3CoverRadiusMode)));
+            m3SquigglySeekbar = obj.optBoolean("m3SquigglySeekbar", m3SquigglySeekbar);
+            m3CarouselGestures = obj.optBoolean("m3CarouselGestures", m3CarouselGestures);
+            m3SwipeToDismiss = obj.optBoolean("m3SwipeToDismiss", m3SwipeToDismiss);
+            m3Haptics = obj.optBoolean("m3Haptics", m3Haptics);
+            m3ShowLyricsButton = obj.optBoolean("m3ShowLyricsButton", m3ShowLyricsButton);
+            m3FadeOnPause = obj.optBoolean("m3FadeOnPause", m3FadeOnPause);
+            m3EqPreset = Math.max(0, Math.min(5, obj.optInt("m3EqPreset", m3EqPreset)));
+            m3EqBassBoost = Math.max(0, Math.min(1000, obj.optInt("m3EqBassBoost", m3EqBassBoost)));
+            m3EqBands = obj.optString("m3EqBands", m3EqBands);
             if (bubbleRadiusOverride >= 0) {
                 SharedConfig.bubbleRadius = bubbleRadiusOverride;
             }
@@ -1339,6 +1544,11 @@ public final class BradarConfig {
             hideAvatarsInGroups = obj.optBoolean("hideAvatarsInGroups", hideAvatarsInGroups);
             hideAvatarInSettings = obj.optBoolean("hideAvatarInSettings", hideAvatarInSettings);
             disableStoriesRing = obj.optBoolean("disableStoriesRing", disableStoriesRing);
+            avatarBorderEnabled = obj.optBoolean("avatarBorderEnabled", avatarBorderEnabled);
+            avatarBorderShape = Math.max(0, Math.min(3, obj.optInt("avatarBorderShape", avatarBorderShape)));
+            avatarBorderStyle = Math.max(0, Math.min(3, obj.optInt("avatarBorderStyle", avatarBorderStyle)));
+            avatarBorderColorPreset = Math.max(0, Math.min(6, obj.optInt("avatarBorderColorPreset", avatarBorderColorPreset)));
+            avatarBorderWidthDp = Math.max(1, Math.min(5, obj.optInt("avatarBorderWidthDp", avatarBorderWidthDp)));
             fontStyle = Math.max(0, Math.min(3, obj.optInt("fontStyle", fontStyle)));
             boldChatTitles = obj.optBoolean("boldChatTitles", boldChatTitles);
             monospaceTimestamps = obj.optBoolean("monospaceTimestamps", monospaceTimestamps);
@@ -1358,6 +1568,8 @@ public final class BradarConfig {
             hideArchiveInDialogs = obj.optBoolean("hideArchiveInDialogs", hideArchiveInDialogs);
             hideTabsUnreadCounters = obj.optBoolean("hideTabsUnreadCounters", hideTabsUnreadCounters);
             confirmExitApp = obj.optBoolean("confirmExitApp", confirmExitApp);
+            hideNewsTab = obj.optBoolean("hideNewsTab", hideNewsTab);
+            hideContactsTab = obj.optBoolean("hideContactsTab", hideContactsTab);
             dontSendReadMessages = obj.optBoolean("dontSendReadMessages", dontSendReadMessages);
             dontSendTyping = obj.optBoolean("dontSendTyping", dontSendTyping);
             dontReadStories = obj.optBoolean("dontReadStories", dontReadStories);
@@ -1380,6 +1592,10 @@ public final class BradarConfig {
             defaultVoiceSpeed = (float) obj.optDouble("defaultVoiceSpeed", defaultVoiceSpeed);
             disableVoiceAutoPauseOnScroll = obj.optBoolean("disableVoiceAutoPauseOnScroll", disableVoiceAutoPauseOnScroll);
             saveDeletedMedia = obj.optBoolean("saveDeletedMedia", saveDeletedMedia);
+            antiTimerMedia = obj.optBoolean("antiTimerMedia", antiTimerMedia);
+            chatListEnterAnim = obj.optBoolean("chatListEnterAnim", chatListEnterAnim);
+            chatListScrollAnim = obj.optBoolean("chatListScrollAnim", chatListScrollAnim);
+            chatListAnimStyle = Math.max(0, Math.min(2, obj.optInt("chatListAnimStyle", chatListAnimStyle)));
             hiddenChatsBiometric = obj.optBoolean("hiddenChatsBiometric", hiddenChatsBiometric);
 
             SharedPreferences prefs = getPrefs();
@@ -1393,12 +1609,29 @@ public final class BradarConfig {
                     .putBoolean("hideFloatingButtonInDialogs", hideFloatingButtonInDialogs)
                     .putBoolean("hideSponsoredMessages", hideSponsoredMessages)
                     .putInt("bubbleRadiusOverride", bubbleRadiusOverride)
-                    .putInt("chatListStyle", chatListStyle)
+                    .putInt("navBarStyle", navBarStyle)
+                    .putBoolean("useMaterial3Player", useMaterial3Player)
+                    .putInt("m3BgStyle", m3BgStyle)
+                    .putInt("m3CoverRadiusMode", m3CoverRadiusMode)
+                    .putBoolean("m3SquigglySeekbar", m3SquigglySeekbar)
+                    .putBoolean("m3CarouselGestures", m3CarouselGestures)
+                    .putBoolean("m3SwipeToDismiss", m3SwipeToDismiss)
+                    .putBoolean("m3Haptics", m3Haptics)
+                    .putBoolean("m3ShowLyricsButton", m3ShowLyricsButton)
+                    .putBoolean("m3FadeOnPause", m3FadeOnPause)
+                    .putInt("m3EqPreset", m3EqPreset)
+                    .putInt("m3EqBassBoost", m3EqBassBoost)
+                    .putString("m3EqBands", m3EqBands)
                     .putInt("avatarRadiusDp", avatarRadiusDp)
                     .putBoolean("hideAvatarsInDialogs", hideAvatarsInDialogs)
                     .putBoolean("hideAvatarsInGroups", hideAvatarsInGroups)
                     .putBoolean("hideAvatarInSettings", hideAvatarInSettings)
                     .putBoolean("disableStoriesRing", disableStoriesRing)
+                    .putBoolean("avatarBorderEnabled", avatarBorderEnabled)
+                    .putInt("avatarBorderShape", avatarBorderShape)
+                    .putInt("avatarBorderStyle", avatarBorderStyle)
+                    .putInt("avatarBorderColorPreset", avatarBorderColorPreset)
+                    .putInt("avatarBorderWidthDp", avatarBorderWidthDp)
                     .putInt("fontStyle", fontStyle)
                     .putBoolean("boldChatTitles", boldChatTitles)
                     .putBoolean("monospaceTimestamps", monospaceTimestamps)
@@ -1418,6 +1651,8 @@ public final class BradarConfig {
                     .putBoolean("hideArchiveInDialogs", hideArchiveInDialogs)
                     .putBoolean("hideTabsUnreadCounters", hideTabsUnreadCounters)
                     .putBoolean("confirmExitApp", confirmExitApp)
+                    .putBoolean("hideNewsTab", hideNewsTab)
+                    .putBoolean("hideContactsTab", hideContactsTab)
                     .putBoolean("dontSendReadMessages", dontSendReadMessages)
                     .putBoolean("dontSendTyping", dontSendTyping)
                     .putBoolean("dontReadStories", dontReadStories)
@@ -1440,6 +1675,10 @@ public final class BradarConfig {
                     .putFloat("defaultVoiceSpeed", defaultVoiceSpeed)
                     .putBoolean("disableVoiceAutoPauseOnScroll", disableVoiceAutoPauseOnScroll)
                     .putBoolean("saveDeletedMedia", saveDeletedMedia)
+                    .putBoolean("antiTimerMedia", antiTimerMedia)
+                    .putBoolean("chatListEnterAnim", chatListEnterAnim)
+                    .putBoolean("chatListScrollAnim", chatListScrollAnim)
+                    .putInt("chatListAnimStyle", chatListAnimStyle)
                     .putBoolean("hiddenChatsBiometric", hiddenChatsBiometric)
                     .apply();
             }
@@ -1459,5 +1698,10 @@ public final class BradarConfig {
     public static boolean isLocalPremiumEnabled() {
         ensureLoaded();
         return localPremium;
+    }
+
+    public static boolean isClassicNavBar() {
+        ensureLoaded();
+        return navBarStyle == NAV_BAR_STYLE_CLASSIC;
     }
 }

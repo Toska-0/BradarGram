@@ -61,6 +61,9 @@ class PluginCatalogController private constructor(private val account: Int) :
     private val pendingForcedSyncs = HashSet<Long>()
     private val metadataRequests = HashSet<Long>()
     private var resolvingFolder = false
+    @Volatile
+    private var prefetchingAll = false
+    private val cachedCatalogs = java.util.concurrent.ConcurrentHashMap<Long, List<CatalogPlugin>>()
 
     private val downloads = HashMap<String, PendingDownload>()
     private var observingDownloads = false
@@ -99,6 +102,8 @@ class PluginCatalogController private constructor(private val account: Int) :
         }
     }
 
+    fun getCachedCatalog(repositoryId: Long): List<CatalogPlugin>? = cachedCatalogs[repositoryId]
+
     fun loadCatalog(repositoryId: Long, callback: (List<CatalogPlugin>) -> Unit) {
         catalogQueue.postRunnable {
             val plugins = getVisiblePlugins(repositoryId)
@@ -120,7 +125,11 @@ class PluginCatalogController private constructor(private val account: Int) :
         val plugins = dao.getEntries(repositoryId)
             .filter { isSupported(it.entry.fileName) }
             .map(CatalogPlugin::from)
-        return CatalogPlugin.latestVersions(plugins).filter { !it.isFailed }
+        return CatalogPlugin.latestVersions(plugins)
+            .filter { !it.isFailed && !PluginsController.isBuiltInPlugin(it.pluginId) }
+            .also {
+                cachedCatalogs[repositoryId] = it
+            }
     }
 
     fun isSyncing(repositoryId: Long): Boolean = syncingRepositories.contains(repositoryId)
@@ -128,6 +137,23 @@ class PluginCatalogController private constructor(private val account: Int) :
     fun isResolvingFolder(): Boolean = resolvingFolder
 
     fun isMetadataAvailable(): Boolean = pluginsEngine && !metadataUnavailable
+
+    fun prefetchAllRepositories() {
+        if (!pluginsEngine || prefetchingAll) {
+            return
+        }
+        prefetchingAll = true
+        AndroidUtilities.runOnUIThread {
+            refreshFolderRepositories(false)
+            loadRepositories { repos ->
+                for (repo in repos) {
+                    catalogQueue.postRunnable { getVisiblePlugins(repo.repositoryId) }
+                    syncRepository(repo.repositoryId, force = false, loadMetadata = true)
+                }
+                prefetchingAll = false
+            }
+        }
+    }
 
     fun refreshFolderRepositories(force: Boolean) {
         if (resolvingFolder) {
@@ -199,6 +225,9 @@ class PluginCatalogController private constructor(private val account: Int) :
                     AndroidUtilities.runOnUIThread {
                         resolvingFolder = false
                         postUpdate(ALL_REPOSITORIES)
+                        for (repo in repositories) {
+                            syncRepository(repo.repositoryId, force = false, loadMetadata = true)
+                        }
                     }
                 }
             }
@@ -633,7 +662,7 @@ class PluginCatalogController private constructor(private val account: Int) :
                 continue
             }
             activeMetadataJobs++
-            downloadDocument(messageObject, FileLoader.PRIORITY_LOW) { file ->
+            downloadDocument(messageObject, FileLoader.PRIORITY_HIGH) { file ->
                 if (file == null) {
                     activeMetadataJobs--
                     queuedDocuments.remove(job.entry.documentId)
@@ -890,7 +919,7 @@ class PluginCatalogController private constructor(private val account: Int) :
 
         private const val PAGE_SIZE = 100
         private const val MAX_PAGES = 20
-        private const val MAX_METADATA_JOBS = 3
+        private const val MAX_METADATA_JOBS = 12
         private const val MAX_METADATA_FILE_SIZE = 2L * 1024 * 1024
         private const val MAX_ARCHIVE_METADATA_FILE_SIZE = 10L * 1024 * 1024
         private const val SYNC_INTERVAL = 10 * 60 * 1000L
@@ -899,7 +928,7 @@ class PluginCatalogController private constructor(private val account: Int) :
         private const val KEY_FOLDER_RESOLVED_AT = "folderResolvedAt"
         private const val KEY_SORT_ORDER = "sortOrder"
         private const val KEY_LAST_GIT_REPOSITORY_ID = "lastGitRepositoryId"
-        private const val NETWORK_THREADS = 3
+        private const val NETWORK_THREADS = 6
 
         var sortOrder: Int
             get() = preferences.getInt(KEY_SORT_ORDER, 0)

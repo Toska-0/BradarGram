@@ -81,7 +81,7 @@ var pluginsCompactView by BoolPref(false)
 var pluginsPySdkAutoUpdate by BoolPref(false)
 var pluginsPySdkBetaVersions by BoolPref(false)
 var pluginsDisableArtOpts by BoolPref(false)
-var pluginsUnknownSources by BoolPref(false)
+var pluginsUnknownSources by BoolPref(true)
 var pluginsStaticAnalysis by BoolPref(true)
 var pinnedPlugins by StringSetPref(emptySet())
 

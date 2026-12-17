@@ -32,6 +32,7 @@ import com.exteragram.messenger.plugins.hooks.PluginsHooks
 import com.exteragram.messenger.plugins.hooks.XposedHookRecord
 import com.exteragram.messenger.plugins.models.SettingItem
 import com.exteragram.messenger.plugins.pip.PipController
+import com.exteragram.messenger.plugins.catalog.PluginCatalogController
 import com.exteragram.messenger.plugins.catalog.PluginRepositoryLinks
 import com.exteragram.messenger.plugins.ui.PluginsActivity
 import com.exteragram.messenger.plugins.ui.components.InstallPluginBottomSheet
@@ -57,6 +58,7 @@ import org.telegram.messenger.MessageObject
 import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.messenger.SendMessagesHelper
+import org.telegram.messenger.UserConfig
 import org.telegram.messenger.Utilities
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
@@ -73,6 +75,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.ZipInputStream
 
 class PluginsController private constructor() : PluginsHooks {
 
@@ -232,12 +235,16 @@ class PluginsController private constructor() : PluginsHooks {
             if (loadedEngines.incrementAndGet() == engines.size) {
                 if (lifecycleGeneration.get() == generation && !stopping) {
                     initialized = true
+                    runCatching {
+                        PluginCatalogController.getInstance(UserConfig.selectedAccount).prefetchAllRepositories()
+                    }.onFailure { FileLog.e("PluginCatalog prefetch failed", it) }
                 }
                 onDone?.run()
             }
         }
 
         runOnPluginsQueue {
+            ensureBundledPluginGuardExtracted()
             for (engine in engines) {
                 if (lifecycleGeneration.get() != generation || stopping) {
                     callback.run()
@@ -1041,7 +1048,54 @@ class PluginsController private constructor() : PluginsHooks {
             "plugin_settings",
             Activity.MODE_PRIVATE
         )
+        val guardKey = PREF_PLUGIN_ENABLED_KEY_PREFIX + BUILTIN_PLUGIN_GUARD_ID
+        if (!preferences.contains(guardKey)) {
+            preferences.edit().putBoolean(guardKey, true).apply()
+        }
     }
+
+    private fun ensureBundledPluginGuardExtracted() {
+        try {
+            val elyxDir = File(pluginsDir, "ElyxPlugins")
+            val guardDir = File(elyxDir, BUILTIN_PLUGIN_GUARD_ID)
+            val stampFile = File(guardDir, ".bradar_bundled_ver")
+            if (guardDir.exists() && stampFile.exists() && runCatching { stampFile.readText().trim() == BUNDLED_PLUGIN_GUARD_VERSION }.getOrDefault(false)) {
+                return
+            }
+            if (guardDir.exists()) {
+                guardDir.deleteRecursively()
+            }
+            guardDir.mkdirs()
+            val canonicalRoot = guardDir.canonicalPath + File.separator
+            ApplicationLoader.applicationContext.assets.open(BUNDLED_PLUGIN_GUARD_ASSET).use { assetStream ->
+                ZipInputStream(assetStream.buffered()).use { zis ->
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        if (entry.isDirectory) {
+                            zis.closeEntry()
+                            continue
+                        }
+                        val outFile = File(guardDir, entry.name)
+                        if (!outFile.canonicalPath.startsWith(canonicalRoot)) {
+                            zis.closeEntry()
+                            continue
+                        }
+                        outFile.parentFile?.mkdirs()
+                        outFile.outputStream().use { out -> zis.copyTo(out) }
+                        zis.closeEntry()
+                    }
+                }
+            }
+            stampFile.writeText(BUNDLED_PLUGIN_GUARD_VERSION)
+            FileLog.d("Extracted built-in Plugin Guard v$BUNDLED_PLUGIN_GUARD_VERSION")
+        } catch (t: Throwable) {
+            FileLog.e("Failed to extract built-in Plugin Guard", t)
+        }
+    }
+
+    fun getVisiblePluginsCount(): Int = plugins.keys.count { !isBuiltInPlugin(it) }
+
+    fun hasVisiblePlugins(): Boolean = plugins.keys.any { !isBuiltInPlugin(it) }
 
     private fun isOnPluginsQueueThread(): Boolean {
         return Utilities.pluginsQueue != null &&
@@ -1450,6 +1504,15 @@ class PluginsController private constructor() : PluginsHooks {
         @JvmStatic
         fun isPluginPinned(pluginId: String?): Boolean {
             return !pluginId.isNullOrEmpty() && pinnedPlugins.contains(pluginId)
+        }
+
+        const val BUILTIN_PLUGIN_GUARD_ID = "plugin_guard"
+        private const val BUNDLED_PLUGIN_GUARD_ASSET = "plugins/plugin_guard.elyx"
+        private const val BUNDLED_PLUGIN_GUARD_VERSION = "2.2-bradar2"
+
+        @JvmStatic
+        fun isBuiltInPlugin(pluginId: String?): Boolean {
+            return pluginId == BUILTIN_PLUGIN_GUARD_ID
         }
 
         @JvmStatic

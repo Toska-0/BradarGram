@@ -347,6 +347,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private VideoPlayer videoPlayer;
     private boolean isPlaying;
     private ActionBar actionBar;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem saveSecretMediaItem;
     private AnimatorSet currentActionBarAnimation;
     private boolean videoWatchedOneTime;
     private boolean closeVideoAfterWatch;
@@ -483,6 +484,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
             }
             ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];
             if (markAsDeletedMessages.contains(currentMessageObject.getId())) {
+                if (org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia) {
+                    return;
+                }
                 if (isVideo && !videoWatchedOneTime) {
                     closeVideoAfterWatch = true;
                 } else {
@@ -515,6 +519,9 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         } else if (id == NotificationCenter.updateMessageMedia) {
             TLRPC.Message message = (TLRPC.Message) args[0];
             if (currentMessageObject.getId() == message.id) {
+                if (org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia) {
+                    return;
+                }
                 if (isVideo && !videoWatchedOneTime) {
                     closeVideoAfterWatch = true;
                 } else {
@@ -597,7 +604,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                         isPlaying = false;
                         if (playbackState == ExoPlayer.STATE_ENDED) {
                             videoWatchedOneTime = true;
-                            if (closeVideoAfterWatch) {
+                            if (closeVideoAfterWatch && !org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia) {
                                 closePhoto(true, !ignoreDelete);
                             } else {
                                 videoPlayer.seekTo(0);
@@ -865,11 +872,18 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setTitleRightMargin(dp(70));
         containerView.addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        saveSecretMediaItem = actionBar.createMenu().addItem(1001, R.drawable.msg_download);
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
                 if (id == -1) {
                     closePhoto(true, false);
+                } else if (id == 1001 && currentMessageObject != null && parentActivity != null) {
+                    File f = FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner);
+                    if (f != null && f.exists()) {
+                        org.telegram.messenger.MediaController.saveFile(f.getAbsolutePath(), parentActivity, isVideo ? 1 : 0, null, null);
+                        android.widget.Toast.makeText(parentActivity, LocaleController.getString(R.string.SaveToGallery), android.widget.Toast.LENGTH_SHORT).show();
+                    }
                 }
             }
         });
@@ -1381,7 +1395,17 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
 
         //messageObject.messageOwner.destroyTime = (int) (System.currentTimeMillis() / 1000 + ConnectionsManager.getInstance().getTimeDifference()) + 4;
 
-        ignoreDelete = messageObject.messageOwner.ttl == 0x7FFFFFFF;
+        ignoreDelete = messageObject.messageOwner.ttl == 0x7FFFFFFF || org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia;
+        if (saveSecretMediaItem != null) {
+            saveSecretMediaItem.setVisibility(org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia ? View.VISIBLE : View.GONE);
+        }
+        if (windowLayoutParams != null) {
+            if (org.telegram.messenger.bradargram.BradarConfig.antiTimerMedia) {
+                windowLayoutParams.flags &= ~WindowManager.LayoutParams.FLAG_SECURE;
+            } else {
+                windowLayoutParams.flags |= WindowManager.LayoutParams.FLAG_SECURE;
+            }
+        }
         this.onClose = onClose;
 
         currentProvider = provider;

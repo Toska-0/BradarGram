@@ -2215,6 +2215,51 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         }
     }
 
+    data class PluginGuardScanResult(
+        val ok: Boolean,
+        val score: Int,
+        val badge: String,
+        val suspicious: Boolean,
+        val requireDelay: Boolean,
+    )
+
+    fun scanWithPluginGuard(filePath: String): PluginGuardScanResult? {
+        val currentPython = python ?: return null
+        return try {
+            val engineMod = currentPython.getModule("elyxcore._plugin_engine")
+            val elyxInstance = engineMod["ElyxEngine"]?.get("instance") ?: return null
+            val instances = elyxInstance["plugins_instances"] ?: return null
+            val guard = instances.callAttr("get", PluginsController.BUILTIN_PLUGIN_GUARD_ID) ?: return null
+            val rawJson = guard.callAttr("bradar_scan_for_sheet", filePath)?.toString() ?: return null
+            val obj = org.json.JSONObject(rawJson)
+            PluginGuardScanResult(
+                ok = obj.optBoolean("ok", false),
+                score = obj.optInt("score", 100),
+                badge = obj.optString("badge", ""),
+                suspicious = obj.optBoolean("suspicious", false),
+                requireDelay = obj.optBoolean("require_delay", false),
+            )
+        } catch (t: Throwable) {
+            FileLog.e("PluginGuard scan failed", t)
+            null
+        }
+    }
+
+    fun openPluginGuardReport(activity: android.app.Activity, filePath: String) {
+        AndroidUtilities.runOnUIThread {
+            val currentPython = python ?: return@runOnUIThread
+            try {
+                val engineMod = currentPython.getModule("elyxcore._plugin_engine")
+                val elyxInstance = engineMod["ElyxEngine"]?.get("instance") ?: return@runOnUIThread
+                val instances = elyxInstance["plugins_instances"] ?: return@runOnUIThread
+                val guard = instances.callAttr("get", PluginsController.BUILTIN_PLUGIN_GUARD_ID) ?: return@runOnUIThread
+                guard.callAttr("bradar_open_report_ui", activity, filePath)
+            } catch (t: Throwable) {
+                FileLog.e("PluginGuard open report failed", t)
+            }
+        }
+    }
+
     override fun openPluginSetting(pluginId: String, linkAlias: String, fragment: BaseFragment) {
         val plugin = getPluginsController().plugins[pluginId]
         if (plugin != null) {

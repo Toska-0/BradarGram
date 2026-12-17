@@ -47,12 +47,12 @@ import com.exteragram.messenger.getSectionRadiusDp
 import com.exteragram.messenger.plugins.Plugin
 import com.exteragram.messenger.plugins.PluginsConstants
 import com.exteragram.messenger.plugins.PluginsController
+import com.exteragram.messenger.plugins.PythonPluginsEngine
 import com.exteragram.messenger.plugins.analyzer.AnalyzerReport
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.pip.PipController
 import com.exteragram.messenger.pluginsSafeMode
 import com.exteragram.messenger.pluginsStaticAnalysis
-import com.exteragram.messenger.pluginsUnknownSources
 import com.exteragram.messenger.preferences
 import com.exteragram.messenger.translator.TranslatorUtils
 import com.exteragram.messenger.utils.chats.ChatUtils
@@ -143,6 +143,16 @@ class InstallPluginBottomSheet(
     private var dismissed = false
     private val analysisSection = PluginAnalysisSection(resourcesProvider, ::onAnalysisChanged, ::openReport)
 
+    private val pluginGuardActive =
+        plugin.getId() != PluginsController.BUILTIN_PLUGIN_GUARD_ID &&
+            PluginsController.getInstance().isPluginActive(PluginsController.BUILTIN_PLUGIN_GUARD_ID)
+    private var pgScanning = pluginGuardActive
+    private var pgResult: PythonPluginsEngine.PluginGuardScanResult? = null
+    private var pgCheckButton: ButtonWithCounterView? = null
+    private var pgCountdownRemaining = 0
+    private var pgRiskAccepted = false
+    private var pgCountdownTimer: android.os.CountDownTimer? = null
+
     private var errorView: View? = null
     private var errorTextView: TextView? = null
     private var errorText: String? = null
@@ -157,8 +167,8 @@ class InstallPluginBottomSheet(
 
     private val requirements: List<RequiredPluginInfo> =
         params.requiredPlugins?.toList() ?: emptyList()
-    private val unknownSourceBlocked = !params.trusted && !pluginsUnknownSources
-    private var blocked = unknownSourceBlocked || params.blockedTitle != null
+    private val unknownSourceBlocked = false
+    private var blocked = params.blockedTitle != null
 
     private val requirementDelegate =
         Utilities.Callback<RequiredPluginInfo> { info -> onRequirementAction(info) }
@@ -217,6 +227,22 @@ class InstallPluginBottomSheet(
         button = ButtonWithCounterView(activity, true, resourcesProvider).apply {
             setRound()
         }
+        if (pluginGuardActive) {
+            analysisRunning = false
+            pgCheckButton = ButtonWithCounterView(activity, true, resourcesProvider).apply {
+                setRound()
+                setColor(
+                    ColorUtils.blendARGB(
+                        getThemedColor(Theme.key_featuredStickers_addButton),
+                        getThemedColor(Theme.key_dialogBackground),
+                        0.15f
+                    )
+                )
+                setText(LocaleController.getString(R.string.PluginGuardChecking), false)
+                isLoading = true
+                setOnClickListener { openPluginGuardReport() }
+            }
+        }
         applyButtonState(false)
 
         bottomContainer = LinearLayout(activity).apply {
@@ -224,6 +250,16 @@ class InstallPluginBottomSheet(
             background = sheetBottomBackdrop(getThemedColor(Theme.key_windowBackgroundGray))
             @Suppress("DEPRECATION")
             setPadding(0, 0, 0, AndroidUtilities.navigationBarHeight)
+
+            pgCheckButton?.let { checkBtn ->
+                addView(
+                    checkBtn,
+                    LinearLayout.LayoutParams(LayoutHelper.MATCH_PARENT, dp(44f)).apply {
+                        val horizontal = backgroundPaddingLeft + dp(SECTION_GAP)
+                        setMargins(horizontal, dp(10f), horizontal, 0)
+                    }
+                )
+            }
 
             addView(
                 button,
@@ -283,7 +319,10 @@ class InstallPluginBottomSheet(
             }
         })
 
-        if (pluginsStaticAnalysis) {
+        if (pluginGuardActive) {
+            analysisSection.setDisabled()
+            startPluginGuardScan()
+        } else if (pluginsStaticAnalysis) {
             startAnalysis()
         } else {
             analysisSection.setDisabled()
@@ -439,6 +478,78 @@ class InstallPluginBottomSheet(
         enableAfterInstallRow?.visibility = View.VISIBLE
     }
 
+    private fun startPluginGuardScan() {
+        val pyEngine = PluginsController.getEngines()[PluginsConstants.PYTHON] as? PythonPluginsEngine ?: run {
+            pgScanning = false
+            pgCheckButton?.isLoading = false
+            applyButtonState(false)
+            return
+        }
+        pgScanExecutor.execute {
+            val result = pyEngine.scanWithPluginGuard(params.filePath)
+            AndroidUtilities.runOnUIThread {
+                if (dismissed) return@runOnUIThread
+                pgScanning = false
+                pgResult = result
+                pgCheckButton?.apply {
+                    isLoading = false
+                    isEnabled = true
+                    if (result != null && result.ok) {
+                        setText(LocaleController.formatString(R.string.PluginGuardScoreFormat, result.score), true)
+                        if (result.suspicious) {
+                            setDangerColors(resourcesProvider)
+                        } else {
+                            setColor(getThemedColor(Theme.key_featuredStickers_addButton))
+                        }
+                    } else {
+                        setText(LocaleController.getString(R.string.PluginGuardCheckButton), true)
+                    }
+                }
+                if (result != null && result.ok && result.requireDelay) {
+                    pgRiskAccepted = false
+                    startPgRiskCountdown()
+                } else {
+                    pgRiskAccepted = true
+                    pgCountdownRemaining = 0
+                    applyButtonState(true)
+                }
+            }
+        }
+    }
+
+    private fun startPgRiskCountdown() {
+        pgCountdownTimer?.cancel()
+        pgCountdownRemaining = 5
+        applyButtonState(true)
+        pgCountdownTimer = object : android.os.CountDownTimer(5000L, 250L) {
+            override fun onTick(millisUntilFinished: Long) {
+                if (dismissed) {
+                    cancel()
+                    return
+                }
+                val nextSec = ((millisUntilFinished + 999L) / 1000L).toInt().coerceIn(1, 5)
+                if (nextSec != pgCountdownRemaining) {
+                    pgCountdownRemaining = nextSec
+                    button.setText(LocaleController.formatString(R.string.PluginGuardAcceptRiskTimer, nextSec), true)
+                }
+            }
+
+            override fun onFinish() {
+                if (dismissed) return
+                pgCountdownRemaining = 0
+                pgRiskAccepted = true
+                pgCountdownTimer = null
+                applyButtonState(true)
+            }
+        }.start()
+    }
+
+    private fun openPluginGuardReport() {
+        val act = fragment.parentActivity ?: return
+        val pyEngine = PluginsController.getEngines()[PluginsConstants.PYTHON] as? PythonPluginsEngine ?: return
+        pyEngine.openPluginGuardReport(act, params.filePath)
+    }
+
     private fun startAnalysis() {
         val installedPath = if (isUpdate) PluginsController.getInstance().getPluginPath(plugin.getId()) else null
         val request = PluginAnalyzer.Request(
@@ -494,7 +605,7 @@ class InstallPluginBottomSheet(
 
     private fun needsRiskAcknowledgement(): Boolean =
         !params.trusted && !riskAcknowledged &&
-            (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_CRITICAL || analysisSection.isIncomplete)
+            analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_CRITICAL
 
     private fun applyButtonState(animated: Boolean): Unit = button.run {
         updateColors()
@@ -526,6 +637,37 @@ class InstallPluginBottomSheet(
             isFocusable = false
             return@run
         }
+        if (pgScanning) {
+            setColor(disabledColor)
+            setText(LocaleController.getString(R.string.PluginGuardChecking), animated)
+            setSubText(null, animated)
+            setOnClickListener(null)
+            isClickable = false
+            isFocusable = false
+            return@run
+        }
+        if (pgResult?.requireDelay == true) {
+            setDangerColors(resourcesProvider)
+            isEnabled = true
+            if (pgCountdownRemaining > 0) {
+                alpha = 0.78f
+                setText(LocaleController.formatString(R.string.PluginGuardAcceptRiskTimer, pgCountdownRemaining), animated)
+                setSubText(pgResult!!.badge.takeIf { it.isNotEmpty() }?.let { "$it • ${pgResult!!.score}/100" }, animated)
+                setOnClickListener(null)
+                isClickable = false
+                isFocusable = false
+            } else {
+                alpha = 1f
+                setText(LocaleController.getString(R.string.PluginGuardAcceptRiskInstall), animated)
+                setSubText(null, animated)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onInstallClick() }
+            }
+            return@run
+        }
+        alpha = 1f
+        isEnabled = true
         if (analysisRunning) {
             setColor(disabledColor)
             setText(LocaleController.getString(R.string.PluginAnalyzing), animated)
@@ -761,6 +903,7 @@ class InstallPluginBottomSheet(
             this.text = text
         }
         trustedBadge.addView(trustedBadgeText)
+        trustedBadge.visibility = if (params.trusted) View.VISIBLE else View.GONE
         contentLayout.addView(
             trustedBadge,
             LayoutHelper.createLinear(
@@ -812,16 +955,11 @@ class InstallPluginBottomSheet(
         }
         actionsPill = pill
 
-        if (params.trusted && !preferences.getBoolean("trusted_source_hint", false) ||
-            !params.trusted && !preferences.getBoolean("unknown_source_hint", false)
-        ) {
+        if (params.trusted && !preferences.getBoolean("trusted_source_hint", false)) {
             AndroidUtilities.runOnUIThread({
                 trustedBadge.performClick()
                 editor
-                    .putBoolean(
-                        if (params.trusted) "trusted_source_hint" else "unknown_source_hint",
-                        true
-                    )
+                    .putBoolean("trusted_source_hint", true)
                     .apply()
             }, 600)
         }
@@ -1381,6 +1519,8 @@ class InstallPluginBottomSheet(
     }
 
     override fun dismiss() {
+        pgCountdownTimer?.cancel()
+        pgCountdownTimer = null
         currentHint?.hide()
         currentHint = null
         analysisTask?.cancel()
@@ -1457,6 +1597,7 @@ class InstallPluginBottomSheet(
 
     companion object {
         private const val SECTION_GAP = 12f
+        private val pgScanExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     }
 }
 

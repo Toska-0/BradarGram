@@ -313,6 +313,11 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
     override fun onFragmentCreate(): Boolean {
         notificationCenter.addObserver(this, NotificationCenter.pluginCatalogUpdated)
         NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.pluginsUpdated)
+        controller.getCachedCatalog(repositoryId)?.let { cached ->
+            plugins = cached
+            sortedPlugins = sortPlugins(cached)
+            loaded = true
+        }
         reloadCatalog()
         controller.loadRepositories { repositories ->
             repository = repositories.firstOrNull { it.repositoryId == repositoryId }
@@ -353,7 +358,7 @@ class PluginCatalogActivity(private val repositoryId: Long) : BasePreferencesAct
         }
     }
 
-    override fun needDelayOpenAnimation(): Boolean = true
+    override fun needDelayOpenAnimation(): Boolean = false
 
     private fun refresh() {
         if (refreshing) {

@@ -25,7 +25,6 @@ import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdate
 import com.exteragram.messenger.plugins.analyzer.AnalyzerUpdater
 import com.exteragram.messenger.plugins.analyzer.PluginAnalyzer
 import com.exteragram.messenger.plugins.catalog.PluginCatalogController
-import com.exteragram.messenger.plugins.ui.components.UnknownSourcesBottomSheet
 import com.exteragram.messenger.pluginsCompactView
 import com.exteragram.messenger.pluginsDevMode
 import com.exteragram.messenger.pluginsDisableArtOpts
@@ -34,7 +33,6 @@ import com.exteragram.messenger.pluginsPySdkAutoUpdate
 import com.exteragram.messenger.pluginsPySdkBetaVersions
 import com.exteragram.messenger.pluginsSafeMode
 import com.exteragram.messenger.pluginsStaticAnalysis
-import com.exteragram.messenger.pluginsUnknownSources
 import com.exteragram.messenger.preferences.BasePreferencesActivity
 import com.exteragram.messenger.preferences.utils.SettingsRegistry
 import com.exteragram.messenger.security.SensitiveRequestSwitch
@@ -63,10 +61,11 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         TRUSTED_PLUGINS,
         PLUGINS_DISABLE_ART_OPTS,
         SDK_HEADER,
-        UNKNOWN_SOURCES,
+        PLUGIN_GUARD_ENABLED,
         STATIC_ANALYSIS,
         SENSITIVE_REQUESTS,
-        CHECK_ANALYZER_UPDATES;
+        CHECK_ANALYZER_UPDATES,
+        DIAGNOSTICS;
 
         fun getId(): Int = ordinal + 1
     }
@@ -82,6 +81,8 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         NotificationCenter.getGlobalInstance().apply {
             addObserver(this@PluginsInfoActivity, NotificationCenter.pluginsPySdkInfoChanged)
             addObserver(this@PluginsInfoActivity, NotificationCenter.pluginAnalyzerUpdateChanged)
+            addObserver(this@PluginsInfoActivity, NotificationCenter.pluginsUpdated)
+            addObserver(this@PluginsInfoActivity, NotificationCenter.pluginSettingsRegistered)
         }
         PythonPluginsEngine.Updater.notifyWhenChangeStatus = true
         return true
@@ -90,6 +91,12 @@ class PluginsInfoActivity : BasePreferencesActivity(),
     override fun onResume() {
         super.onResume()
         refreshAnalyzerInfo()
+        val pc = PluginsController.getInstance()
+        if (pc.isPluginActive(PluginsController.BUILTIN_PLUGIN_GUARD_ID)) {
+            PluginsController.runOnPluginsQueue {
+                pc.loadPluginSettings(PluginsController.BUILTIN_PLUGIN_GUARD_ID)
+            }
+        }
     }
 
     override fun onFragmentDestroy() {
@@ -98,6 +105,8 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         NotificationCenter.getGlobalInstance().apply {
             removeObserver(this@PluginsInfoActivity, NotificationCenter.pluginsPySdkInfoChanged)
             removeObserver(this@PluginsInfoActivity, NotificationCenter.pluginAnalyzerUpdateChanged)
+            removeObserver(this@PluginsInfoActivity, NotificationCenter.pluginsUpdated)
+            removeObserver(this@PluginsInfoActivity, NotificationCenter.pluginSettingsRegistered)
         }
         PythonPluginsEngine.Updater.notifyWhenChangeStatus = false
         if (PythonPluginsEngine.Updater.status == 2 || PythonPluginsEngine.Updater.status == 5) {
@@ -115,6 +124,13 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 if (AnalyzerUpdater.status != AnalyzerUpdater.Status.CHECKING &&
                     AnalyzerUpdater.status != AnalyzerUpdater.Status.LOADING
                 ) refreshAnalyzerInfo()
+            }
+            NotificationCenter.pluginsUpdated -> listView.adapter.update(true)
+            NotificationCenter.pluginSettingsRegistered -> {
+                val pluginId = args.firstOrNull() as? String
+                if (pluginId == null || pluginId == PluginsController.BUILTIN_PLUGIN_GUARD_ID) {
+                    listView.adapter.update(true)
+                }
             }
         }
     }
@@ -183,19 +199,6 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         )
         items.add(
             UItem.asCheck(
-                PreferenceItem.UNKNOWN_SOURCES.getId(),
-                getString(R.string.PluginsUnknownSources),
-                R.drawable.msg_download
-            )
-                .setChecked(pluginsUnknownSources)
-                .setEnabled(pluginsEngine)
-                .setSearchable(this)
-                .setValue(getString(R.string.PluginsUnknownSourcesInfo2))
-                .setMultiline(true)
-                .setLinkAlias("pluginsUnknownSources", this),
-        )
-        items.add(
-            UItem.asCheck(
                 PreferenceItem.STATIC_ANALYSIS.getId(),
                 getString(R.string.PluginsStaticAnalysis),
                 R.drawable.msg_policy
@@ -237,6 +240,35 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                 .setLinkAlias("pluginsSafeMode", this),
         )
         items.add(UItem.asShadow(getString(R.string.PluginsSafeModeInfo2)))
+
+        val pc = PluginsController.getInstance()
+        val guardPlugin = pc.plugins[PluginsController.BUILTIN_PLUGIN_GUARD_ID]
+        val guardActive = pc.isPluginActive(PluginsController.BUILTIN_PLUGIN_GUARD_ID)
+        items.add(UItem.asHeader(getString(R.string.PluginGuardTitle)))
+        items.add(
+            UItem.asCheck(
+                PreferenceItem.PLUGIN_GUARD_ENABLED.getId(),
+                getString(R.string.PluginGuardTitle),
+                R.drawable.msg_policy,
+            )
+                .setChecked(guardActive)
+                .setEnabled(pluginsEngine && !pluginsSafeMode && guardPlugin != null)
+                .setValue(getString(R.string.PluginGuardDesc))
+                .setMultiline(true)
+                .setSearchable(this)
+                .setLinkAlias("pluginGuard", this),
+        )
+        if (guardActive && guardPlugin != null) {
+            val guardSettings = pc.getPluginSettingsList(PluginsController.BUILTIN_PLUGIN_GUARD_ID)
+            if (!guardSettings.isNullOrEmpty()) {
+                for (settingDef in guardSettings) {
+                    PluginSettingUiHelper.buildUItem(guardPlugin, settingDef, this)?.let { items.add(it) }
+                }
+            }
+        }
+        if (items.lastOrNull()?.viewType != UniversalAdapter.VIEW_TYPE_SHADOW) {
+            items.add(UItem.asShadow())
+        }
 
         items.add(
             UItem.asHeader(
@@ -298,6 +330,16 @@ class PluginsInfoActivity : BasePreferencesActivity(),
         }
         items.add(UItem.asShadow())
 
+        items.add(
+            UItem.asButton(
+                PreferenceItem.DIAGNOSTICS.getId(),
+                getString(R.string.BradarPluginsDiagnostics),
+                getString(R.string.BradarPluginsDiagnosticsDesc),
+            )
+                .setIcon(R.drawable.msg_speed),
+        )
+        items.add(UItem.asShadow())
+
         items.add(UItem.asHeader(getString(R.string.Links)))
         items.add(
             UItem.asButton(
@@ -329,6 +371,11 @@ class PluginsInfoActivity : BasePreferencesActivity(),
     }
 
     override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        if (item.settingItem != null) {
+            val guardPlugin = PluginsController.getInstance().plugins[PluginsController.BUILTIN_PLUGIN_GUARD_ID] ?: return
+            PluginSettingUiHelper.handleClick(this, guardPlugin, item, view)
+            return
+        }
         if (!item.enabled || item.id <= 0 || item.id > PreferenceItem.entries.size) return
         val clickedItem = PreferenceItem.entries[item.id - 1]
 
@@ -351,13 +398,21 @@ class PluginsInfoActivity : BasePreferencesActivity(),
                         .postNotificationName(NotificationCenter.reloadInterface)
                 }
 
-                PreferenceItem.UNKNOWN_SOURCES -> {
-                    if (pluginsUnknownSources) {
-                        toggleBooleanSettingAndRefresh(item) { pluginsUnknownSources = it }
-                    } else {
-                        UnknownSourcesBottomSheet(this) {
-                            toggleBooleanSettingAndRefresh(item) { pluginsUnknownSources = it }
-                        }.show()
+                PreferenceItem.PLUGIN_GUARD_ENABLED -> {
+                    val targetEnabled = !PluginsController.getInstance().isPluginActive(PluginsController.BUILTIN_PLUGIN_GUARD_ID)
+                    toggleBooleanSettingAndRefresh(item) { _ ->
+                        PluginsController.getInstance().setPluginEnabled(PluginsController.BUILTIN_PLUGIN_GUARD_ID, targetEnabled) { err ->
+                            org.telegram.messenger.AndroidUtilities.runOnUIThread {
+                                if (fragmentView != null && !finishing) {
+                                    if (!err.isNullOrEmpty()) {
+                                        BulletinFactory.of(this@PluginsInfoActivity)
+                                            .createSimpleBulletin(R.raw.error, err)
+                                            .show()
+                                    }
+                                    listView.adapter.update(true)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -412,6 +467,8 @@ class PluginsInfoActivity : BasePreferencesActivity(),
             if (PythonPluginsEngine.Updater.status != 1) {
                 AnalyzerUpdater.check(force = true, source = this)
             }
+        } else if (clickedItem == PreferenceItem.DIAGNOSTICS) {
+            presentFragment(PluginDiagnosticsActivity())
         } else if (clickedItem == PreferenceItem.RESTORE_SDK_FROM_APK) {
             PythonPluginsEngine.Updater.restoreSdkFromApk()
             BulletinFactory.of(this@PluginsInfoActivity)

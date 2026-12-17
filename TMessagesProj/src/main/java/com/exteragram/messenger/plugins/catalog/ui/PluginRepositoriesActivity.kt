@@ -91,7 +91,7 @@ class PluginRepositoriesActivity : BasePreferencesActivity(), NotificationCenter
                 if (syncRequested.add(repository.repositoryId)) {
                     controller.syncRepository(repository.repositoryId,
                         force = false,
-                        loadMetadata = false
+                        loadMetadata = true
                     )
                 }
             }

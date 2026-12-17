@@ -1748,6 +1748,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int bradar_jump_first = 190;
     private final static int bradar_ghost_exclude = 191;
     private final static int bradar_hide_chat = 192;
+    private final static int bradar_chat_stats = 193;
     private ActionBarMenuItem.Item bradarGhostExcludeItem;
     private ActionBarMenuItem.Item bradarHideChatItem;
 
@@ -4132,6 +4133,10 @@ public class ChatActivity extends BaseFragment implements
                     }
                 } else if (id == bradar_jump_first) {
                     jumpToDate(1);
+                } else if (id == bradar_chat_stats) {
+                    if (getParentActivity() != null) {
+                        new org.telegram.ui.bradargram.BradarChatStatsSheet(getParentActivity(), currentAccount, dialog_id, resourceProvider).show();
+                    }
                 } else if (id == bradar_ghost_exclude) {
                     boolean excluded = org.telegram.messenger.bradargram.BradarConfig.toggleGhostExcluded(dialog_id);
                     if (bradarGhostExcludeItem != null) {
@@ -4561,6 +4566,7 @@ public class ChatActivity extends BaseFragment implements
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
             headerItem.lazilyAddSubItem(bradar_jump_first, R.drawable.msg_home, LocaleController.getString(R.string.BradarJumpToFirst));
+            headerItem.lazilyAddSubItem(bradar_chat_stats, R.drawable.msg_stats, LocaleController.getString(R.string.BradarChatStatsTitle));
             boolean isGhostExcluded = org.telegram.messenger.bradargram.BradarConfig.isGhostExcluded(dialog_id);
             bradarGhostExcludeItem = headerItem.lazilyAddSubItem(bradar_ghost_exclude, R.drawable.msg_secret, LocaleController.getString(isGhostExcluded ? R.string.BradarGhostMenuInclude : R.string.BradarGhostMenuExclude));
             boolean isChatHidden = org.telegram.messenger.bradargram.BradarConfig.isDialogHidden(dialog_id);
@@ -38532,7 +38538,7 @@ public class ChatActivity extends BaseFragment implements
                     cell.resetPressedLink(-1);
                 }
                 if (!messageObject.isVoice()) {
-                    showDialog(new AudioPlayerAlert(getContext(), themeDelegate));
+                    showDialog(app.exteraless.player.Md3Player.create(getContext(), themeDelegate));
                 }
             } else if (str.startsWith("tonaddress:")) {
                 didPressTonAddress(cell, url, str.substring(11));

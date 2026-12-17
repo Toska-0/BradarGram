@@ -231,6 +231,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
 
     private int param;
     private Object currentParentObject;
+    private boolean isSelfAvatar;
+    private boolean forceSelfAvatar;
+    private boolean suppressSelfAvatarBorder;
+    private boolean inSetForUserOrChat;
     private boolean canceledLoading;
     private static PorterDuffColorFilter selectedColorFilter = new PorterDuffColorFilter(0xffdddddd, PorterDuff.Mode.MULTIPLY);
     private static PorterDuffColorFilter selectedGroupColorFilter = new PorterDuffColorFilter(0xffbbbbbb, PorterDuff.Mode.MULTIPLY);
@@ -424,7 +428,37 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         setForUserOrChat(object, avatarDrawable, parentObject, false, 0, false);
     }
 
+    public void setForceSelfAvatar(boolean value) {
+        forceSelfAvatar = value;
+        if (value) isSelfAvatar = true;
+    }
+
+    public boolean isSelfAvatar() {
+        return isSelfAvatar;
+    }
+
+    public void setSuppressSelfAvatarBorder(boolean suppress) {
+        suppressSelfAvatarBorder = suppress;
+    }
+
+    private void updateSelfAvatarFlag(TLObject obj, Drawable thumbDrawable) {
+        isSelfAvatar = forceSelfAvatar || (org.telegram.messenger.bradargram.AvatarBorderHelper.isSelfUser(obj, currentAccount)
+            && !needsQualityThumb
+            && (!(thumbDrawable instanceof org.telegram.ui.Components.AvatarDrawable)
+                || ((org.telegram.ui.Components.AvatarDrawable) thumbDrawable).getAvatarType() == org.telegram.ui.Components.AvatarDrawable.AVATAR_TYPE_NORMAL));
+    }
+
     public void setForUserOrChat(TLObject object, Drawable avatarDrawable, Object parentObject, boolean animationEnabled, int vectorType, boolean big) {
+        inSetForUserOrChat = true;
+        updateSelfAvatarFlag(object, avatarDrawable);
+        try {
+            setForUserOrChatInternal(object, avatarDrawable, parentObject, animationEnabled, vectorType, big);
+        } finally {
+            inSetForUserOrChat = false;
+        }
+    }
+
+    private void setForUserOrChatInternal(TLObject object, Drawable avatarDrawable, Object parentObject, boolean animationEnabled, int vectorType, boolean big) {
         if (parentObject == null) {
             parentObject = object;
         }
@@ -570,6 +604,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void setImage(ImageLocation mediaLocation, String mediaFilter, ImageLocation imageLocation, String imageFilter, ImageLocation thumbLocation, String thumbFilter, Drawable thumb, long size, String ext, Object parentObject, int cacheType) {
+        if (!inSetForUserOrChat) {
+            updateSelfAvatarFlag(parentObject instanceof TLObject ? (TLObject) parentObject : null, thumb);
+        }
         if (allowLoadingOnAttachedOnly && !attachedToWindow) {
             if (setImageBackup == null) {
                 setImageBackup = new SetImageBackup();
@@ -878,6 +915,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void setImageBitmap(Drawable bitmap) {
+        if (!inSetForUserOrChat && !forceSelfAvatar) {
+            isSelfAvatar = false;
+        }
         ImageLoader.getInstance().cancelLoadingForImageReceiver(this, true);
 
         if (crossfadeWithOldImage) {
@@ -1094,6 +1134,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
     }
 
     public void clearImage() {
+        isSelfAvatar = forceSelfAvatar;
         for (int a = 0; a < 4; a++) {
             recycleBitmap(null, a);
         }
@@ -1886,6 +1927,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             canvas.clipRect(imageX, imageY, imageX + imageW, imageY + imageH);
             canvas.drawColor(0xff000000);
         }
+        boolean selfBorderClipOverridden = false;
+        int origSelfR0 = 0, origSelfR1 = 0, origSelfR2 = 0, origSelfR3 = 0;
+        boolean origSelfIsRoundRect = isRoundRect;
         try {
             Drawable drawable = null;
             AnimatedFileDrawable animation;
@@ -1955,6 +1999,21 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                 colorFilter = this.colorFilter;
             }
             if (!useRoundRadius) roundRadius = emptyRoundRadius;
+            if (!drawInBackground && isSelfAvatar && !suppressSelfAvatarBorder
+                    && org.telegram.messenger.bradargram.AvatarBorderHelper.shouldOverrideImageClip()
+                    && org.telegram.messenger.bradargram.AvatarBorderHelper.isValidAvatarRect(imageW, imageH)) {
+                origSelfR0 = this.roundRadius[0];
+                origSelfR1 = this.roundRadius[1];
+                origSelfR2 = this.roundRadius[2];
+                origSelfR3 = this.roundRadius[3];
+                int effR = org.telegram.messenger.bradargram.AvatarBorderHelper.getEffectiveRadiusPx(imageW, imageH, origSelfR0);
+                this.roundRadius[0] = this.roundRadius[1] = this.roundRadius[2] = this.roundRadius[3] = effR;
+                isRoundRect = true;
+                if (staticThumbDrawable instanceof org.telegram.ui.Components.AvatarDrawable) {
+                    ((org.telegram.ui.Components.AvatarDrawable) staticThumbDrawable).setRoundRadius(effR);
+                }
+                selfBorderClipOverridden = true;
+            }
 
             if (animation != null) {
                 animation.setRoundRadius(roundRadius);
@@ -2102,8 +2161,23 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             if (drawable == null && animationNotReady && !drawInBackground) {
                 invalidate();
             }
+            if (!drawInBackground && result && isVisible && canvas != null && isSelfAvatar && !suppressSelfAvatarBorder) {
+                org.telegram.messenger.bradargram.AvatarBorderHelper.drawSelfAvatarBorder(
+                    canvas, imageX, imageY, imageW, imageH, roundRadius, overrideAlpha * currentAlpha, this.roundRadius[0]);
+            }
         } catch (Exception e) {
             FileLog.e(e);
+        } finally {
+            if (selfBorderClipOverridden) {
+                this.roundRadius[0] = origSelfR0;
+                this.roundRadius[1] = origSelfR1;
+                this.roundRadius[2] = origSelfR2;
+                this.roundRadius[3] = origSelfR3;
+                isRoundRect = origSelfIsRoundRect;
+                if (this.staticThumbDrawable instanceof org.telegram.ui.Components.AvatarDrawable) {
+                    ((org.telegram.ui.Components.AvatarDrawable) this.staticThumbDrawable).setRoundRadius(origSelfR0);
+                }
+            }
         }
         if (gradientBitmap != null && currentImageKey != null) {
             canvas.restore();

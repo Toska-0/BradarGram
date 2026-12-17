@@ -1103,8 +1103,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             ImageReceiver imageReceiver = animatedEmojiDrawable != null ? animatedEmojiDrawable.getImageReceiver() : this.imageReceiver;
 
-            int r = /*isMetaballWorking && !hasStories ? roundRadiusCollapse : */roundRadiusExpand;
+            int r = roundRadiusExpand;
             if (r > 0) {
+                if (progressToExpand < 0.05f && imageReceiver != null && imageReceiver.isSelfAvatar() && org.telegram.messenger.bradargram.AvatarBorderHelper.shouldOverrideImageClip()) {
+                    r = org.telegram.messenger.bradargram.AvatarBorderHelper.getEffectiveRadiusPx(thisWidth - inset * 2f, thisHeight - inset * 2f, r);
+                }
                 clipPath.rewind();
                 AndroidUtilities.rectTmp.set(inset, inset, thisWidth - inset, thisHeight - inset);
                 clipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
@@ -1145,10 +1148,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 imageReceiver.setAlpha(wasAlpha * alpha);
                 if (drawAvatar) {
                     int wasRadius = imageReceiver.getRoundRadius()[0];
+                    imageReceiver.setSuppressSelfAvatarBorder(progressToExpand > 0.08f || shouldDrawBlur);
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(0);
                     }
                     imageReceiver.draw(canvas);
+                    imageReceiver.setSuppressSelfAvatarBorder(false);
                     if (shouldDrawBlur) {
                         imageReceiver.setRoundRadius(wasRadius);
                     }
@@ -1159,7 +1164,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (foregroundImageReceiver.getDrawable() != null) {
                     foregroundImageReceiver.setImageCoords(inset, inset, thisWidth - inset * 2f, thisHeight - inset * 2f);
                     foregroundImageReceiver.setAlpha(alpha * foregroundAlpha);
+                    foregroundImageReceiver.setForceSelfAvatar(this.imageReceiver != null && this.imageReceiver.isSelfAvatar());
+                    foregroundImageReceiver.setSuppressSelfAvatarBorder(progressToExpand > 0.08f || shouldDrawBlur);
                     foregroundImageReceiver.draw(canvas);
+                    foregroundImageReceiver.setSuppressSelfAvatarBorder(false);
                 } else {
                     rect.set(0f, 0f, thisWidth, thisHeight);
                     placeholderPaint.setAlpha((int) (alpha * foregroundAlpha * 255f));
@@ -4341,7 +4349,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     MediaController.getInstance().getPlaylist().clear();
                     MediaController.getInstance().getPlaylist().addAll(savedMusicList.list);
                     if (!sameList) MediaController.getInstance().playMessage(savedMusicList.list.get(0));
-                    showDialog(new AudioPlayerAlert(getContext(), getResourceProvider()));
+                    showDialog(app.exteraless.player.Md3Player.create(getContext(), getResourceProvider()));
                 }
             });
 
@@ -12411,6 +12419,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 avatarsViewPager.initIfEmpty(vectorAvatarThumbDrawable, imageLocation, thumbLocation, reload);
             }
             if (avatarBig == null) {
+                avatarImage.getImageReceiver().setForceSelfAvatar(user.id == getUserConfig().getClientUserId());
                 if (vectorAvatar != null) {
                     avatarImage.setImageDrawable(vectorAvatarThumbDrawable);
                 } else if (videoThumbLocation != null && !user.photo.personal) {
